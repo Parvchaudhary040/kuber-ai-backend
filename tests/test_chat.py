@@ -137,6 +137,18 @@ class ChatTests(unittest.TestCase):
             self.assertIsNone(result["quote"])
         self.assertEqual(len(self.client.get("/sips", headers=self.headers).json()), 1)
 
+    def test_unseen_recurring_paraphrase_and_model_no_transaction(self):
+        result = self.chat("I want to invest 200 in gold every week")
+        self.assertEqual(result["sip"]["frequency"], "weekly")
+        self.assertEqual(result["sip"]["amount"], "200.00")
+        class Rogue:
+            def classify(self, message):
+                return {"intent": "sip_create", "amount": "1000", "frequency": "daily"}
+        self.app.state.classifier = Rogue()
+        self.assertIsNone(self.chat("gold")["sip"])
+        self.assertIsNone(self.chat("I want to invest 5000")["quote"])
+        self.assertEqual(len(self.client.get("/sips", headers=self.headers).json()), 1)
+
     def test_journey_logging(self):
         records = []
         class Capture(logging.Handler):

@@ -148,7 +148,10 @@ def local_classify(message: str) -> Classification:
         id_match = re.search(UUID, m)
         return result("confirmation", target_id=id_match.group() if id_match else None)
     gold = matches(GOLD, m)
-    sip = matches(r"\bsips?\b|\brecurring\b|\bautomatic gold\b", m)
+    sip = matches(r"\bsips?\b|\brecurring\b|\bautomatic gold\b", m) or (
+        gold and matches(r"\b(buy|purchase|invest|kharid\w*|save)\b", m)
+        and matches(r"\b(daily|weekly|monthly|every day|every week|every month|har din|har mahine)\b", m)
+    )
     if sip:
         if matches(r"\b(how to|how do i|what is|should i|can i|how can i)\b", m):
             return result("ambiguous")
@@ -183,7 +186,7 @@ def local_classify(message: str) -> Classification:
         return result("unsupported")
     if matches(r"\b(sell|redeem|withdraw|refund|transfer|cab|itr|tax return)\b", m):
         return result("unsupported")
-    if matches(r"\b(how much|how many|what quantity|price|rate|cost|kitna|kitne|bhav|daam|keemat)\b|कितना|भाव", m):
+    if matches(r"\b(how much|how many|what quantity|price|rate|cost|convert|kitna|kitne|bhav|daam|keemat)\b|कितना|भाव", m):
         return result("price", amount=amount_from(m))
     if matches(r"\b(should|safe|safest|good|better|risk|compare|versus|vs|fd|benefit|why|how does|worth investing|chahiye|sahi|fayda|nuksan|kya)\b|चाहिए", m):
         return result("education")
