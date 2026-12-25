@@ -48,6 +48,7 @@ class Sip(Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
     request_key: Mapped[str] = mapped_column(String(128))
+    request_fingerprint: Mapped[str] = mapped_column(String(64))
     amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))
     frequency: Mapped[str] = mapped_column(String(7))
     anchor_day: Mapped[int]

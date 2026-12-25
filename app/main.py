@@ -16,7 +16,8 @@ from app.identity import validate_user
 from app.logging import event
 from app.price import get_price, price_provider
 from app.purchases import confirm_quote, create_quote, ledger_entries
-from app.schemas import ConfirmRequest, LedgerResponse, PriceResponse, QuoteRequest, QuoteResponse
+from app.schemas import ConfirmRequest, LedgerResponse, PriceResponse, QuoteRequest, QuoteResponse, SipAction, SipRequest, SipResponse
+from app.sips import change_sip, create_sip, list_sips
 
 
 def create_app(settings: Settings | None = None, *, engine=None, clock=None, provider=None) -> FastAPI:
@@ -103,6 +104,20 @@ def create_app(settings: Settings | None = None, *, engine=None, clock=None, pro
     @app.get("/ledger", response_model=list[LedgerResponse])
     def ledger(user_id: str = Depends(user), db: Session = Depends(session)):
         return ledger_entries(db, user_id)
+
+    @app.post("/sips", response_model=SipResponse)
+    def sip(body: SipRequest, request: Request, user_id: str = Depends(user),
+            db: Session = Depends(session), key: str | None = Header(None, alias="Idempotency-Key")):
+        return create_sip(db, user_id, body, key, app.state.provider, app.state.clock, request.state.request_id)
+
+    @app.get("/sips", response_model=list[SipResponse])
+    def sips(user_id: str = Depends(user), db: Session = Depends(session)):
+        return list_sips(db, user_id)
+
+    @app.post("/sips/{sip_id}/{action}", response_model=SipResponse)
+    def manage_sip(sip_id: str, action: SipAction, request: Request,
+                   user_id: str = Depends(user), db: Session = Depends(session)):
+        return change_sip(db, user_id, sip_id, action, app.state.clock, request.state.request_id)
 
     return app
 

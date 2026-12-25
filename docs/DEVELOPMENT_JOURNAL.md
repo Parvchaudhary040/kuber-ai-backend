@@ -7,6 +7,9 @@ This records decisions and observations made during implementation, not the appl
 3. **Rounding:** floor gold to four decimals (never credit more grams than bought); INR values are exact and must have at most two decimals. Rejected floating-point math and silent currency rounding.
 4. **Duplicate requests:** stable default key by amount (purchase), with explicit key for intended repeats. Rejected random IDs on every retry because a client could lose the first response; avoid accidental repeat purchases even after a confirmation.
 5. **Confirmation:** immutable ledger keyed by quote, user/quote locked in one transaction. Rejected LLM-triggered or implicit charging, mutable balance-only records, and a second charge on confirmation retry.
+6. **SIP cadence:** calendar-day recurrence in India time, with monthly original anchor retained after a short month (Jan 31 → Feb 28/29 → Mar 31). Rejected adding 30 days or permanently moving the anchor to 28.
+7. **Misses and pause:** each worker tick inspects persisted due dates, replays missed active instalments at current simulated price, bounded to 100 per SIP per tick; explicit pause means no back-charge for missed days when resumed. Rejected scheduler-only job history and catch-up during a pause.
+8. **Concurrency:** use owner row locks plus quote/SIP row locks, unique ledger execution keys, and atomic state/ledger writes. Rejected process-local mutexes because the API and worker are separate containers.
 
 ## Actual AI output error and correction observed
 
