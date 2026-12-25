@@ -1,0 +1,52 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: kuber
+      POSTGRES_PASSWORD: kuber_demo
+      POSTGRES_DB: kuber
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kuber -d kuber"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+  init:
+    build: .
+    environment: &app_env
+      DATABASE_URL: postgresql+psycopg2://kuber:kuber_demo@db:5432/kuber
+      GOLD_PRICE_INR: ${GOLD_PRICE_INR:-10000.00}
+      GOLD_PRICE_MODE: ${GOLD_PRICE_MODE:-fixed}
+      LLM_PROVIDER: ${LLM_PROVIDER:-none}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GROQ_MODEL: ${GROQ_MODEL:-llama-3.3-70b-versatile}
+      SIP_POLL_SECONDS: ${SIP_POLL_SECONDS:-10}
+      DEMO_MODE: ${DEMO_MODE:-true}
+    depends_on:
+      db:
+        condition: service_healthy
+    command: ["python", "-m", "app.db"]
+  api:
+    build: .
+    environment: *app_env
+    depends_on:
+      init:
+        condition: service_completed_successfully
+    ports:
+      - "127.0.0.1:8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+  worker:
+    build: .
+    environment: *app_env
+    depends_on:
+      init:
+        condition: service_completed_successfully
+    command: ["python", "-m", "app.worker"]
+    restart: unless-stopped
+volumes:
+  postgres_data:
