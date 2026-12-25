@@ -8,3 +8,5 @@ __pycache__/
 coverage.xml
 .coverage
 dist/
+*.log
+.test-deps/
