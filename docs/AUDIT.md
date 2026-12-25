@@ -1,6 +1,6 @@
 # Assignment compliance audit
 
-Evidence date: 25 December 2026. This audit distinguishes implemented and locally verified behavior from checks that could not actually run. PASS (LOCAL) is not a claim of verified PostgreSQL or Docker.
+Evidence date: 25 December 2026. This is the original submission audit, preserved as the baseline. See [REVIEW_AUDIT.md](REVIEW_AUDIT.md) for the independent adversarial review and current verification status. PASS (LOCAL) is not a claim of verified PostgreSQL or Docker.
 
 ## Evidence actually observed
 

@@ -21,7 +21,7 @@ The command starts PostgreSQL 16, initializes its schema and immutable ledger tr
 
 **Verification caveat:** Compose configuration was validated locally, but the machine's Docker Linux Engine never became reachable. Its actual container boot, PostgreSQL path, and scheduled polling are not claimed as verified here.
 
-Local evidence: 31 Pytest tests passed, full local verification passed and the intentional rounding mutation failed exactly as expected before restoring the correct source. The local runtime used Python 3.14.4/SQLite, not a PostgreSQL container.
+Local evidence: see [the independent review](docs/REVIEW_AUDIT.md) for baseline failures, regression results, severity and remaining blockers. The local runtime used Python 3.14.4/SQLite, not a PostgreSQL container.
 
 ## Architecture
 
@@ -45,9 +45,9 @@ PostgreSQL is the source of truth. A scheduler tick is not a financial transacti
 
 ## Direct API examples
 
-All private routes require `X-User-ID` (a synthetic demo identity). This is not production authentication: any caller who can reach this demo could impersonate a known header value. The ORM scopes every resource operation to that identity and its authorization boundary must be replaced with real verified session identity before deployment.
+All private routes require `X-User-ID` (a synthetic demo identity). Default `AUTH_MODE=demo` is intended only for the localhost assignment evaluator: any caller able to reach it can impersonate a known header value. For a stronger local demonstration set `AUTH_MODE=token` and `USER_TOKENS_JSON` to a JSON object mapping user IDs to different random tokens (16-256 printable ASCII characters). Each private request must then also send `Authorization: Bearer YOUR_TOKEN`; a mismatched token is rejected with 401. The ORM scopes every resource operation to the authenticated identity. Static tokens are not a production identity provider, token lifecycle or TLS solution.
 
-Use a unique `Idempotency-Key` for a deliberate new transaction or schedule. Omit the header to deduplicate identical normalized parameters. Retrying an identical request returns the same quote/SIP; using the same explicit key with different parameters returns HTTP 409.
+Use a unique `Idempotency-Key` for a deliberate new transaction or schedule. Omit the header to deduplicate identical normalized parameters, including equivalent SIP dates (omitted, relative, or ISO dates resolving to the same schedule). Persisted aliases keep retries stable across midnight and restarts. Retrying an identical request returns the same quote/SIP; using the same explicit key with different parameters returns HTTP 409.
 
 The examples below use curl in a POSIX shell. Windows users can paste the JSON bodies into Swagger UI or run `scripts/verify.py`.
 
@@ -60,7 +60,7 @@ curl -X POST http://localhost:8000/purchases/quote \
   -H 'Content-Type: application/json' -d '{"amount":"333.33"}'
 ```
 
-The default simulated price is INR 10000.00/g, **not a live market price**. The quote for INR 333.33 returns 0.0333 g, a UUID, price, INR amount, issue time and expiry. No ledger entry exists yet.
+The default simulated price is INR 10000.00/g, **not a live market price**. The quote for INR 333.33 returns 0.0333 g, a UUID, price, INR amount, issue time, expiry, status and `requires_confirmation`. No ledger entry exists yet. After confirmation or expiry, retries return the existing quote with its actual state (and receipt ID if confirmed), not a misleading new payment prompt.
 
 ### Conversational journey
 
@@ -77,7 +77,7 @@ curl -X POST http://localhost:8000/chat -H 'X-User-ID: demo-alice' \
 
 The amount-only reply is recognized only following the same user's explicit purchase prompt or a recent quote (15-minute context). The final chat reply carries an exact quote object. Send `confirm QUOTE_ID` through chat or use the typed confirmation endpoint below. A bare "yes" is not sufficient. Generic "I want to invest 5000" or "gold" gets clarification; a question such as "How much gold for 500 rupees?" gets a read-only estimate. The conversation returns typed fields (`intent`, `reply`, `action`, optional quote/receipt/SIP and error `code`). Handled domain errors return a structured chat reply with code, while direct transactional endpoints use HTTP 4xx/503. English, Hindi transliteration and Hinglish are supported by the classifier. The model cannot directly call a transaction.
 
-SIP creation or management can also be requested in conversation (e.g. "SIP of Rs 100 daily" or "Pause my SIP"). If multiple SIPs exist, supply the SIP ID; the service will not guess. Incomplete SIP creation asks the user to restate amount and frequency together.
+SIP creation or management can also be requested in conversation (e.g. "SIP of Rs 100 daily" or "Pause my SIP"). If multiple SIPs exist, supply the SIP ID; the service will not guess. Negated, hypothetical, reported or ambiguous requests do not create schedules. Incomplete SIP creation asks the user to restate amount and frequency together. Common scales like `2k` and `2 hazaar` are interpreted exactly; unclear currencies, paise-denominated inputs, multiple numbers and scientific notation require clarification.
 
 ### Confirm
 
@@ -103,7 +103,7 @@ curl -X POST http://localhost:8000/sips/SIP_ID/cancel -H 'X-User-ID: demo-alice'
 curl http://localhost:8000/ledger -H 'X-User-ID: demo-alice'
 ```
 
-Valid frequencies: daily, weekly, monthly. Use `start_date` in YYYY-MM-DD format, or a monthly `anchor_day` from 1 to 31. Without either, the first run is tomorrow in Asia/Kolkata. Explicit past dates are rejected. Start date and anchor must agree if both are supplied.
+Valid frequencies: daily, weekly, monthly. Use `start_date` in YYYY-MM-DD format, or a monthly `anchor_day` from 1 to 31. Without either, the first run is tomorrow in Asia/Kolkata. Explicit past dates and dates more than 3660 days away are rejected; unrecognized dates are never silently defaulted. Start date and anchor must agree if both are supplied.
 
 For a monthly 31st anchor, February uses its last day, then March returns to the 31st. Each active due instalment is executed once; missed active days are caught up on restart, up to 100 per SIP per tick. Paused days before the resume date are skipped; resume on the original cadence. Cancellation is terminal. A locked race between pause/cancel and a due run is serialized; an already committed instalment is not reversed.
 
@@ -128,8 +128,9 @@ Copy `.env.example` to `.env` if you want different defaults. Do not commit secr
 - `GOLD_PRICE_INR=10000.00`: fixed INR/g (2 decimals).
 - `GOLD_PRICE_MODE=fail`: deliberately failing price provider. Recreate services after changing configuration.
 - `LLM_PROVIDER=groq`, `GROQ_API_KEY`, `GROQ_MODEL`: optional classification provider; without a key, use deterministic local classification. No LLM can execute any transaction.
-- `SIP_POLL_SECONDS=10`: normal worker interval.
+- `SIP_POLL_SECONDS=10`: normal worker interval, validated 1-3600 seconds.
 - `DEMO_MODE=true`: enables operator-only one-shot as-of execution, with a required user filter. Disable it in non-demo environments.
+- `AUTH_MODE=demo` (default) or `token`; `USER_TOKENS_JSON` sets local demonstration credentials in token mode. Use demo mode for the bundled verification script; token mode is separately tested.
 
 ## Tests and verification
 
@@ -160,7 +161,7 @@ python scripts/verify.py --local
 python scripts/check_rounding_mutation.py
 ```
 
-The full script exercises the reviewed multi-turn conversation, explicit confirmation, repeated requests and confirmations, three SIP instalments, repeat execution, pause/cancel, ledger, another user's empty ledger and correlated API/worker logs. Use `--direct-only` if you specifically want to bypass the conversation during API debugging.
+The full script exercises the reviewed multi-turn conversation, explicit confirmation, repeated requests and confirmations, three SIP instalments, repeat execution, pause/cancel, ledger, another user's empty ledger and correlated API/worker logs. It asserts exact Decimal amounts/quantities for any configured price, matching receipt/instalment identifiers and due dates, request completion, chat replies and status-change events. Use `--direct-only` if you specifically want to bypass the conversation during API debugging. Run against fixed-price demo authentication, not a failing provider or a token-mode deployment.
 
 For example, one-shot demo execution with an existing SIP and explicit owner:
 
