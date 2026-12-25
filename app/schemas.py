@@ -41,7 +41,9 @@ class QuoteResponse(BaseModel):
     grams: Decimal
     created_at: datetime
     expires_at: datetime
-    requires_confirmation: Literal[True] = True
+    status: Literal["pending", "confirmed", "expired"] = "pending"
+    requires_confirmation: bool = True
+    receipt_id: str | None = None
 
     @field_validator("created_at", "expires_at")
     @classmethod

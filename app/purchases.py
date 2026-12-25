@@ -11,10 +11,31 @@ from app.logging import event
 from app.models import Ledger, PurchaseQuote
 from app.money import gold_quantity, validate_amount
 from app.price import GoldPriceProvider, get_price
+from app.schemas import QuoteResponse, utc_timestamp
+
+
+def quote_state(db: Session, quote: PurchaseQuote, clock: Clock) -> QuoteResponse:
+    receipt = db.scalar(select(Ledger).where(
+        Ledger.execution_key == f"purchase:{quote.id}", Ledger.user_id == quote.user_id,
+    ))
+    status = ("confirmed" if receipt is not None else
+              "expired" if clock.now() >= utc_timestamp(quote.expires_at) else "pending")
+    return QuoteResponse.model_validate(quote).model_copy(update={
+        "status": status, "requires_confirmation": status == "pending",
+        "receipt_id": receipt.id if receipt else None,
+    })
+
+
+def lookup_quote(db: Session, user_id: str, quote_id: str, clock: Clock) -> QuoteResponse:
+    quote = db.scalar(select(PurchaseQuote).where(PurchaseQuote.user_id == user_id,
+                                                  PurchaseQuote.id == quote_id))
+    if quote is None:
+        raise DomainError("quote_not_found", "Quote not found.", 404)
+    return quote_state(db, quote, clock)
 
 
 def create_quote(db: Session, user_id: str, amount: Decimal, key: str | None,
-                 provider: GoldPriceProvider, clock: Clock, request_id: str) -> PurchaseQuote:
+                 provider: GoldPriceProvider, clock: Clock, request_id: str) -> QuoteResponse:
     amount = validate_amount(amount)
     key = request_key(key, "purchase", amount)
     with db.begin():
@@ -35,10 +56,12 @@ def create_quote(db: Session, user_id: str, amount: Decimal, key: str | None,
             db.add(quote)
             db.flush()
             duplicate = False
+        result = quote_state(db, quote, clock)
     event("purchase_quote_reused" if duplicate else "purchase_quote_created",
           user_id=user_id, request_id=request_id, quote_id=quote.id,
-          amount=quote.amount, price=quote.price, grams=quote.grams)
-    return quote
+          amount=quote.amount, price=quote.price, grams=quote.grams,
+          quote_status=result.status, receipt_id=result.receipt_id, expires_at=result.expires_at)
+    return result
 
 
 def confirm_quote(db: Session, user_id: str, quote_id: str, confirmed: bool,
@@ -53,7 +76,8 @@ def confirm_quote(db: Session, user_id: str, quote_id: str, confirmed: bool,
         if quote is None:
             raise DomainError("quote_not_found", "Quote not found.", 404)
         execution_key = f"purchase:{quote.id}"
-        receipt = db.scalar(select(Ledger).where(Ledger.execution_key == execution_key))
+        receipt = db.scalar(select(Ledger).where(
+            Ledger.execution_key == execution_key, Ledger.user_id == user_id))
         duplicate = receipt is not None
         if receipt is None:
             expires = quote.expires_at

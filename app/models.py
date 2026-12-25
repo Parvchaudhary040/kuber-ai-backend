@@ -2,7 +2,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from uuid import uuid4
 
-from sqlalchemy import CheckConstraint, Date, DateTime, ForeignKey, Index, Numeric, String, UniqueConstraint
+from sqlalchemy import CheckConstraint, Date, DateTime, ForeignKey, Index, Numeric, String, UniqueConstraint, text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -67,12 +67,25 @@ class Sip(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
+class SipRequestAlias(Base):
+    """Preserve equivalent default-key retries, even when a relative date changes."""
+    __tablename__ = "sip_request_aliases"
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    request_key: Mapped[str] = mapped_column(String(128), primary_key=True)
+    request_fingerprint: Mapped[str] = mapped_column(String(64))
+    sip_id: Mapped[str] = mapped_column(ForeignKey("sips.id"), index=True)
+
+
 class Ledger(Base):
     __tablename__ = "ledger"
     __table_args__ = (
         UniqueConstraint("source", "origin_id", "due_date"),
         UniqueConstraint("execution_key"),
+        Index("uq_ledger_purchase_origin", "origin_id", unique=True,
+              postgresql_where=text("source = 'purchase'"),
+              sqlite_where=text("source = 'purchase'")),
         CheckConstraint("source IN ('purchase', 'sip') AND amount > 0 AND grams > 0 AND price > 0"),
+        CheckConstraint("(source = 'purchase' AND due_date IS NULL) OR (source = 'sip' AND due_date IS NOT NULL)"),
     )
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)

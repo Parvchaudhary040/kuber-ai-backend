@@ -1,4 +1,5 @@
 import hashlib
+import hmac
 import re
 
 from sqlalchemy import select
@@ -7,12 +8,25 @@ from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
 
 from app.errors import DomainError
+from app.config import Settings
 from app.models import User
 
 
 def validate_user(user_id: str) -> str:
     if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", user_id):
         raise DomainError("invalid_user", "X-User-ID must be 1–64 letters, digits, underscores or hyphens.")
+    return user_id
+
+
+def authenticate_user(settings: Settings, user_id: str, authorization: str | None) -> str:
+    user_id = validate_user(user_id)
+    if settings.auth_mode == "token":
+        expected = settings.user_tokens.get(user_id)
+        scheme, _, supplied = (authorization or "").partition(" ")
+        # Use constant-time comparison for tokens, including non-ASCII rejects.
+        valid = hmac.compare_digest(supplied.encode("utf-8"), (expected or "").encode("utf-8"))
+        if scheme.lower() != "bearer" or not expected or not valid:
+            raise DomainError("unauthorized", "Valid bearer authentication is required.", 401)
     return user_id
 
 

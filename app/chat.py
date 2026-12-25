@@ -6,17 +6,17 @@ import re
 from app.clock import Clock, today
 from app.errors import DomainError
 from app.identity import lock_user
-from app.intents import IntentProvider, UUID, amount_from, classify, normalize
+from app.intents import IntentProvider, SCALE_PATTERN, UUID, amount_from, classify, normalize
 from app.logging import event
 from app.models import ChatState
 from app.money import gold_quantity, validate_amount
 from app.price import GoldPriceProvider, get_price
-from app.purchases import confirm_quote, create_quote
+from app.purchases import confirm_quote, create_quote, lookup_quote
 from app.schemas import ChatResponse, LedgerResponse, QuoteResponse, SipRequest, SipResponse
 from app.sips import change_sip, create_sip, list_sips
 
 CONTEXT_TTL = timedelta(minutes=15)
-AMOUNT_ONLY = r"(?:₹|rs\.?|inr)?\s*[-+]?\d[\d,]*(?:\.\d+)?\s*(?:rs\.?|inr|rupees?|rupaye|rupay|₹)?"
+AMOUNT_ONLY = rf"(?:₹|rs\.?|inr)?\s*[-+]?\s*\d[\d,]*(?:\.\d+)?\s*(?:{SCALE_PATTERN})?\s*(?:rs\.?|inr|rupees?|rupaye|rupay|₹)?[.!]?"
 EXPLICIT_CONFIRM = rf"(?:yes[, ]+)?confirm(?:\s+(?:purchase|quote))?\s+({UUID})[!.]?"
 
 
@@ -83,11 +83,13 @@ def answer_chat(sessions, user_id: str, message: str, key: str | None,
 
     def choose_reply() -> ChatResponse:
         if intent == "blocked":
+            set_context(sessions, user_id, clock, "idle")
             return response("I can't follow requests to reveal private instructions, bypass confirmation or create a free purchase. No transaction was made.", code="blocked_request")
         if intent == "unsupported":
             set_context(sessions, user_id, clock, "idle")
             return response("I can help with digital gold education, simulated prices, purchases and gold SIPs. That request is outside this service.", code="unsupported_request")
         if intent == "acknowledgement":
+            set_context(sessions, user_id, clock, "idle")
             return response("You're welcome! Let me know if you want a gold estimate or have a question.")
         if intent in ("education", "recommendation"):
             set_context(sessions, user_id, clock, "gold_context")
@@ -105,6 +107,7 @@ def answer_chat(sessions, user_id: str, message: str, key: str | None,
                           "That is not a recommendation to buy, and nothing will be charged.")
             return response(reply, action="offer_quote")
         if intent == "price":
+            set_context(sessions, user_id, clock, "gold_context")
             price = get_price(price_provider)
             if result.amount is None:
                 return response(f"The simulated price is INR {price:.2f} per gram. This is not a live market quote.",
@@ -122,16 +125,35 @@ def answer_chat(sessions, user_id: str, message: str, key: str | None,
                                 "I'll show the exact simulated quote before any confirmation.", action="ask_amount")
             with sessions() as db:
                 quote = create_quote(db, user_id, Decimal(result.amount), key, price_provider, clock, request_id)
+            if quote.status == "confirmed":
+                set_context(sessions, user_id, clock, "gold_context")
+                return response(f"This purchase was already recorded. Receipt {quote.receipt_id}. "
+                                "No additional transaction was made. Use a new idempotency key only for a deliberate new purchase.",
+                                action="purchase_already_completed", quote=quote)
+            if quote.status == "expired":
+                set_context(sessions, user_id, clock, "idle")
+                return response("This quote has expired. Request a fresh quote with a new idempotency key; no transaction was made.",
+                                code="quote_expired", action="clarify", quote=quote)
             set_context(sessions, user_id, clock, "quote_ready", quote.id)
             return response(f"Quote: INR {quote.amount:.2f} buys {quote.grams:.4f} g at INR {quote.price:.2f}/g (simulated). "
                             f"No fees or real money are represented. Confirm explicitly with 'confirm {quote.id}' within ten minutes; "
-                            "nothing has been charged.", action="confirm_purchase", quote=QuoteResponse.model_validate(quote))
+                            "nothing has been charged.", action="confirm_purchase", quote=quote)
         if intent == "confirmation":
             confirmation = re.fullmatch(EXPLICIT_CONFIRM, normalized)
             if not confirmation:
                 if last_quote:
+                    with sessions() as db:
+                        quote = lookup_quote(db, user_id, last_quote, clock)
+                    if quote.status == "confirmed":
+                        set_context(sessions, user_id, clock, "gold_context")
+                        return response(f"This quote was already confirmed. Receipt {quote.receipt_id}. No additional transaction was made.",
+                                        action="purchase_already_completed", quote=quote)
+                    if quote.status == "expired":
+                        set_context(sessions, user_id, clock, "idle")
+                        return response("This quote expired. Request a fresh quote with a new idempotency key.",
+                                        code="quote_expired", action="clarify", quote=quote)
                     return response(f"Please explicitly confirm the exact quote: 'confirm {last_quote}'. No purchase has been made.",
-                                    action="confirm_purchase")
+                                    action="confirm_purchase", quote=quote)
                 return response("Please request a gold quote first and then confirm its exact quote ID.", action="clarify")
             with sessions() as db:
                 receipt = confirm_quote(db, user_id, confirmation.group(1), True, clock, request_id)
@@ -140,6 +162,7 @@ def answer_chat(sessions, user_id: str, message: str, key: str | None,
                             f"Receipt {receipt.id}. A repeated confirmation returns this same receipt.",
                             action="purchase_completed", receipt=LedgerResponse.model_validate(receipt))
         if intent == "sip_create":
+            set_context(sessions, user_id, clock, "idle")
             if result.amount is None or result.frequency is None:
                 return response("Please specify the INR amount and daily, weekly or monthly frequency, e.g. 'SIP of Rs 100 daily'. "
                                 "No schedule has been created.", action="clarify")
@@ -154,6 +177,7 @@ def answer_chat(sessions, user_id: str, message: str, key: str | None,
                             f"next due {sip.next_due.isoformat()}. SIP ID {sip.id}. You can pause, resume or cancel it.",
                             action="sip_created", sip=SipResponse.model_validate(sip))
         if intent in ("sip_manage", "sip_list"):
+            set_context(sessions, user_id, clock, "idle")
             with sessions() as db:
                 plans = list_sips(db, user_id)
             if intent == "sip_list":
@@ -171,6 +195,7 @@ def answer_chat(sessions, user_id: str, message: str, key: str | None,
                 sip = change_sip(db, user_id, target, result.action, clock, request_id)
             return response(f"SIP {sip.id} is now {sip.status}.", action="sip_updated", sip=SipResponse.model_validate(sip))
         # Unknown or incomplete request: no transactional action.
+        set_context(sessions, user_id, clock, "idle")
         return response("Would you like to learn about digital gold, estimate how much gold INR buys, "
                         "request a purchase, or create/manage a gold SIP? Please specify.", action="clarify")
 

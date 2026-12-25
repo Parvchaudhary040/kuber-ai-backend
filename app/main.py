@@ -4,7 +4,7 @@ from uuid import uuid4
 from fastapi import Depends, FastAPI, Header, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from sqlalchemy import text
+from sqlalchemy import literal, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -13,9 +13,10 @@ from app.chat import answer_chat
 from app.config import Settings
 from app.db import make_engine, make_sessions
 from app.errors import DomainError
-from app.identity import validate_user
+from app.identity import authenticate_user
 from app.intents import make_intent_provider
 from app.logging import event
+from app.models import Base
 from app.price import get_price, price_provider
 from app.purchases import confirm_quote, create_quote, ledger_entries
 from app.schemas import ChatRequest, ChatResponse, ConfirmRequest, LedgerResponse, PriceResponse, QuoteRequest, QuoteResponse, SipAction, SipRequest, SipResponse
@@ -43,13 +44,19 @@ def create_app(settings: Settings | None = None, *, engine=None, clock=None, pro
         request.state.request_id = str(uuid4())
         supplied = request.headers.get("X-User-ID")
         try:
-            request.state.user_id = validate_user(supplied) if supplied else None
+            request.state.user_id = authenticate_user(settings, supplied, request.headers.get("Authorization")) if supplied else None
         except DomainError:
             request.state.user_id = None
         fields = dict(request_id=request.state.request_id, user_id=request.state.user_id,
                       method=request.method, path=request.url.path)
         event("request_started", **fields)
-        response = await call_next(request)
+        try:
+            response = await call_next(request)
+        except Exception as exc:
+            event("request_failed", error_type=type(exc).__name__, **fields)
+            response = JSONResponse(status_code=500, content={
+                "code": "internal_error", "message": "The request could not be completed."
+            })
         event("request_completed", status=response.status_code, **fields)
         response.headers["X-Request-ID"] = request.state.request_id
         return response
@@ -77,17 +84,23 @@ def create_app(settings: Settings | None = None, *, engine=None, clock=None, pro
         with app.state.sessions() as db:
             yield db
 
-    def user(x_user_id: str = Header(..., alias="X-User-ID")) -> str:
-        return validate_user(x_user_id)
+    def user(x_user_id: str = Header(..., alias="X-User-ID"),
+             authorization: str | None = Header(None, alias="Authorization")) -> str:
+        return authenticate_user(settings, x_user_id, authorization)
 
     @app.get("/health")
     def health(db: Session = Depends(session)):
-        db.execute(text("SELECT id FROM users LIMIT 1"))
+        # Catch missing/incomplete initialization, not just a reachable socket.
+        for table in Base.metadata.sorted_tables:
+            db.execute(select(literal(1)).select_from(table).limit(1))
         return {"status": "ok", "database": "ready"}
 
     @app.get("/gold/price", response_model=PriceResponse)
-    def gold_price():
-        return PriceResponse(price=get_price(app.state.provider))
+    def gold_price(request: Request):
+        price = get_price(app.state.provider)
+        event("gold_price_quoted", user_id=request.state.user_id,
+              request_id=request.state.request_id, price=price)
+        return PriceResponse(price=price)
 
     @app.post("/chat", response_model=ChatResponse)
     def chat(body: ChatRequest, request: Request, user_id: str = Depends(user),
@@ -107,12 +120,16 @@ def create_app(settings: Settings | None = None, *, engine=None, clock=None, pro
         return confirm_quote(db, user_id, quote_id, body.confirm, app.state.clock, request.state.request_id)
 
     @app.get("/purchases", response_model=list[LedgerResponse])
-    def purchases(user_id: str = Depends(user), db: Session = Depends(session)):
-        return ledger_entries(db, user_id, purchases_only=True)
+    def purchases(request: Request, user_id: str = Depends(user), db: Session = Depends(session)):
+        entries = ledger_entries(db, user_id, purchases_only=True)
+        event("purchase_history_read", user_id=user_id, request_id=request.state.request_id, count=len(entries))
+        return entries
 
     @app.get("/ledger", response_model=list[LedgerResponse])
-    def ledger(user_id: str = Depends(user), db: Session = Depends(session)):
-        return ledger_entries(db, user_id)
+    def ledger(request: Request, user_id: str = Depends(user), db: Session = Depends(session)):
+        entries = ledger_entries(db, user_id)
+        event("ledger_read", user_id=user_id, request_id=request.state.request_id, count=len(entries))
+        return entries
 
     @app.post("/sips", response_model=SipResponse)
     def sip(body: SipRequest, request: Request, user_id: str = Depends(user),
@@ -120,8 +137,10 @@ def create_app(settings: Settings | None = None, *, engine=None, clock=None, pro
         return create_sip(db, user_id, body, key, app.state.provider, app.state.clock, request.state.request_id)
 
     @app.get("/sips", response_model=list[SipResponse])
-    def sips(user_id: str = Depends(user), db: Session = Depends(session)):
-        return list_sips(db, user_id)
+    def sips(request: Request, user_id: str = Depends(user), db: Session = Depends(session)):
+        plans = list_sips(db, user_id)
+        event("sip_list_read", user_id=user_id, request_id=request.state.request_id, count=len(plans))
+        return plans
 
     @app.post("/sips/{sip_id}/{action}", response_model=SipResponse)
     def manage_sip(sip_id: str, action: SipAction, request: Request,

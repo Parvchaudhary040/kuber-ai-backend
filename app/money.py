@@ -1,4 +1,5 @@
 from decimal import Decimal, InvalidOperation, ROUND_DOWN, localcontext
+import re
 
 from app.errors import DomainError
 
@@ -12,6 +13,8 @@ MAX_PRICE = Decimal("999999999999.99")
 def decimal_value(value) -> Decimal:
     if isinstance(value, (bool, float)):
         raise DomainError("invalid_amount", "Use an exact INR decimal string or integer.")
+    if isinstance(value, str) and not re.fullmatch(r"[+-]?[0-9]{1,40}(?:\.[0-9]{1,20})?", value):
+        raise DomainError("invalid_amount", "Use an ordinary INR decimal string without separators or exponents.")
     try:
         result = Decimal(value)
     except (InvalidOperation, ValueError, TypeError):

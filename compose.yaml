@@ -23,6 +23,8 @@ services:
       GROQ_MODEL: ${GROQ_MODEL:-llama-3.3-70b-versatile}
       SIP_POLL_SECONDS: ${SIP_POLL_SECONDS:-10}
       DEMO_MODE: ${DEMO_MODE:-true}
+      AUTH_MODE: ${AUTH_MODE:-demo}
+      USER_TOKENS_JSON: ${USER_TOKENS_JSON:-}
     depends_on:
       db:
         condition: service_healthy

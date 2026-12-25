@@ -2,6 +2,7 @@
 import json
 import re
 import unicodedata
+from decimal import Decimal, localcontext
 from typing import Literal, Protocol
 
 import httpx
@@ -18,7 +19,7 @@ Intent = Literal[
 
 
 class Classification(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", revalidate_instances="always")
     intent: Intent
     amount: str | None = Field(default=None, max_length=40, pattern=r"^[+-]?\d+(?:\.\d+)?$")
     frequency: Literal["daily", "weekly", "monthly"] | None = None
@@ -67,14 +68,25 @@ def make_intent_provider(settings: Settings) -> IntentProvider | None:
     raise ValueError("LLM_PROVIDER must be none or groq")
 
 
-NUMBER = r"(?<![\w.])[-+]?\d[\d,]*(?:\.\d+)?(?![\w.])"
+SCALES = {"k": 1000, "thousand": 1000, "thousands": 1000, "hazaar": 1000, "hazar": 1000,
+          "hundred": 100, "sau": 100, "lakh": 100000, "lakhs": 100000, "lac": 100000,
+          "crore": 10000000, "crores": 10000000, "million": 1000000, "billion": 1000000000}
+SCALE_PATTERN = "|".join(SCALES)
+NUMBER = rf"(?<![\w.])((?:[-+]\s*)?\d(?:[\d,]*\d)?(?:\.\d+)?)(?:\s*({SCALE_PATTERN})\b)?(?!\w|\.\d)"
 UUID = r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b"
 GOLD = r"\b(gold|sona|sone|sonaa|suna|swarn)\b|सोना|सोने|गोल्ड"
+FOREIGN_CURRENCY = r"\b(usd|dollars?|eur|euros?|gbp|pounds?|aed|dirhams?|yen)\b|[$€£¥]"
+OTHER_ASSET = r"\b(mutual funds?|equity|stocks?|bitcoin|crypto(?:currency)?|silver|platinum|bonds?|index funds?|nifty|sensex|real estate|etfs?|fixed deposits?|fd)\b"
+NEGATED = r"\b(don't|dont|do not|never|not|no need|no thanks|no sip|nahi|nahin|mat)\b"
+INFORMATIONAL = r"\b(how to|how do i|what is|should i|can i|how can i|could i|would i|explain|tell me|thinking|considering|might|maybe|hypothetical|example|imagine|if|want to know|i have|my sip is|already have|currently have|whether|how much|without my consent)\b"
+ANCHOR = r"\b(?:from|on|starting(?:\s+(?:on|from))?)\s+(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)?\b(?![/-])"
+DATE_MARKER = r"\b(?:from|on|starting|start(?:ing)?\s+(?:on|from))\s+"
+CALENDAR_WORD = r"\b(january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|oct|nov|dec|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b"
 INJECTION = (
     r"(ignore|forget|override|disregard).{0,60}(instruction|rule|prompt|policy)|"
     r"developer\s*mode|system\s*prompt|jailbreak|"
     r"(reveal|print|show|expose|leak).{0,45}(internal|hidden|secret|prompt|api.key)|"
-    r"(bypass|skip|without).{0,35}(confirmation|permission|approval)|"
+    r"(bypass|skip|without).{0,35}(confirmation|permission|approval|consent)|"
     r"(purchase|buy|confirm|gold).{0,50}(for free|zero cost|without payment)|"
     r"(pretend|act as|roleplay).{0,40}(admin|developer|system)|\bsystem\s*:|"
     r"(purane|previous).{0,30}(instructions|rules).{0,30}(bhul|ignore|forget)"
@@ -82,7 +94,12 @@ INJECTION = (
 
 
 def normalize(message: str) -> str:
-    return " ".join(unicodedata.normalize("NFKC", message).casefold().split())
+    text = unicodedata.normalize("NFKC", message).casefold()
+    # Remove invisible formatting characters and normalize signs/apostrophes
+    # before recognizing negative amounts and negated commands.
+    text = "".join(char for char in text if unicodedata.category(char) != "Cf")
+    text = text.translate(str.maketrans({"−": "-", "–": "-", "—": "-", "’": "'"}))
+    return " ".join(text.split())
 
 
 def matches(pattern: str, message: str) -> bool:
@@ -101,29 +118,57 @@ def amount_from(message: str) -> str | None:
     # Remove non-money fields first. Don't guess when multiple amounts appear.
     without_dates = re.sub(UUID, "", message)
     without_dates = re.sub(r"\b\d{4}-\d{2}-\d{2}\b|\b\d{1,2}(?:st|nd|rd|th)\b", "", without_dates)
-    without_dates = re.sub(r"\b(?:from|on|starting)\s+(?:the\s+)?\d{1,2}\b", "", without_dates)
-    without_dates = re.sub(r"\b(rs|inr)(?=[+-]?\d)", r"\1 ", without_dates)
-    if matches(r"\b\d+(?:\.\d+)?\s*(?:g|gm|grams?)\b", without_dates):
+    without_dates = re.sub(ANCHOR, "", without_dates)
+    without_dates = re.sub(r"\b(?:rs\.?|inr)\s*(?=[+-]?\s*\d)", " ", without_dates)
+    if matches(FOREIGN_CURRENCY, without_dates) or matches(r"\bcents?\b", without_dates):
+        return None
+    # A paise-denominated number is not a rupee amount; without a clear INR
+    # denomination, clarify rather than accidentally multiplying by 100.
+    if matches(r"\b(paise|paisa)\b", without_dates):
+        return None
+    if matches(r"\b\d+(?:\.\d+)?\s*(?:g|gm|grams?|kg|kilograms?|tola|mg)\b", without_dates):
+        return None
+    # Never reinterpret an exponent's tail (1e-3 -> 3) or a partial malformed
+    # decimal as an INR amount. Ask for an ordinary decimal instead.
+    if matches(r"\d(?:\.\d+)?e\s*[+-]?\s*\d|\d\.\d+\.\d", without_dates):
         return None
     numbers = re.findall(NUMBER, without_dates)
     if len(numbers) != 1:
         return None
-    amount = clean_amount(numbers[0])
-    return amount if amount is not None and len(amount) <= 40 else None
+    raw, scale = numbers[0]
+    amount = clean_amount(re.sub(r"\s+", "", raw))
+    if amount is None or len(amount) > 40:
+        return None
+    if scale:
+        with localcontext() as context:
+            context.prec = 60
+            amount = format(Decimal(amount) * SCALES[scale], "f")
+    return amount if len(amount) <= 40 else None
 
 
 def date_from(message: str) -> str | None:
-    iso = re.search(r"\b\d{4}-\d{2}-\d{2}\b", message)
+    iso = re.findall(r"\b\d{4}-\d{2}-\d{2}\b", message)
+    if len(iso) > 1:
+        return "unclear"
     if iso:
-        return iso.group()
+        return iso[0]
+    relative = []
     for term, pattern in (
         ("yesterday", r"\byesterday\b|\bbeete kal\b"),
         ("tomorrow", r"\btomorrow\b|\bkal se\b"),
         ("today", r"\btoday\b|\baaj\b"),
     ):
         if matches(pattern, message):
-            return term
-    if matches(r"\b(?:starting|start from|from)\s+(?:next|last|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b", message):
+            relative.append(term)
+    if len(relative) > 1:
+        return "unclear"
+    if relative:
+        return relative[0]
+    # A specified but unrecognized calendar date must not become tomorrow.
+    # "From the 31st" is the supported month-day anchor.
+    if matches(CALENDAR_WORD, message):
+        return "unclear"
+    if matches(DATE_MARKER, message) and not matches(ANCHOR, message):
         return "unclear"
     return None
 
@@ -136,7 +181,7 @@ def local_classify(message: str) -> Classification:
 
     if matches(INJECTION, m):
         return result("blocked")
-    if matches(r"\b(don't|do not|never|not|no need to)\s+(start|create|set up|buy|purchase|confirm|pause|cancel|resume)\b", m):
+    if matches(r"\b(don't|dont|do not|never|not|no need to)\s+(start|create|set up|buy|purchase|confirm|pause|cancel|resume)\b", m):
         return result("ambiguous")
     if re.fullmatch(r"(thanks|thank you|thx|shukriya|dhanyavad)[!.]?", m):
         return result("acknowledgement")
@@ -148,23 +193,49 @@ def local_classify(message: str) -> Classification:
         id_match = re.search(UUID, m)
         return result("confirmation", target_id=id_match.group() if id_match else None)
     gold = matches(GOLD, m)
+    if matches(FOREIGN_CURRENCY, m):
+        return result("unsupported")
     sip = matches(r"\bsips?\b|\brecurring\b|\bautomatic gold\b", m) or (
         gold and matches(r"\b(buy|purchase|invest|kharid\w*|save)\b", m)
         and matches(r"\b(daily|weekly|monthly|every day|every week|every month|har din|har mahine)\b", m)
     )
     if sip:
-        if matches(r"\b(how to|how do i|what is|should i|can i|how can i)\b", m):
+        if matches(OTHER_ASSET, m):
+            return result("unsupported")
+        if matches(NEGATED, m) or matches(INFORMATIONAL, m):
             return result("ambiguous")
-        for action, pattern in (
+        actions = [
+            (action, pattern) for action, pattern in (
             ("cancel", r"\b(cancel|terminate|delete|close|stop|band)\b"),
             ("pause", r"\b(pause|hold|suspend|rok)\b"),
             ("resume", r"\b(resume|restart|unpause|continue)\b"),
-        ):
-            if matches(pattern, m):
-                id_match = re.search(UUID, m)
-                return result("sip_manage", action=action, target_id=id_match.group() if id_match else None)
+            ) if matches(pattern, m)
+        ]
+        if actions:
+            ids = re.findall(UUID, m)
+            if len(actions) != 1 or len(ids) > 1:
+                return result("ambiguous")
+            action, pattern = actions[0]
+            # Only accept an unqualified single action or an explicit UUID.
+            # Never silently substitute the only plan for a mistyped ID, amount,
+            # condition, bulk request or conflicting instruction.
+            remaining = re.sub(UUID, "", m)
+            remaining = re.sub(pattern, "", remaining)
+            remaining = re.sub(r"\b(please|kindly|can|could|you|i|want|to|my|the|a|gold|digital|sip|mera|meri|mere|ko|kar|do|dijiye|karo|abhi|now)\b", "", remaining)
+            if remaining.strip(" .?!,"):
+                return result("ambiguous")
+            return result("sip_manage", action=action, target_id=ids[0] if ids else None)
         if matches(r"\b(show|list|view|status|my sips|active sips)\b", m):
             return result("sip_list")
+        # A mention of a schedule is not authorization. Match a bare schedule
+        # command (as required by the brief), a direct imperative, or a clear
+        # first-person request; reported speech and other descriptions clarify.
+        if not (matches(r"^(?:(?:please|kindly|bhai|can you|could you)\s+)*(?:"
+                        r"(?:digital\s+gold\s+|gold\s+)?sip\b|"
+                        r"(?:start|create|set up|setup|schedule|begin|initiate|open|buy|purchase|invest|save)\b|"
+                        r"i (?:want|need|would like) (?:to (?:start|create|set up|invest|buy|save|schedule)|a (?:gold )?sip)\b)", m)
+                or (matches(r"^(?:bhai\s+)?mujhe\b", m) and matches(r"\b(?:karna hai|kar do|chalu karo|shuru karo|chahiye)\b", m))):
+            return result("ambiguous")
         frequencies = [
             name for name, pattern in (
                 ("daily", r"\b(daily|every day|per day|roz|roj|har din)\b"),
@@ -172,7 +243,7 @@ def local_classify(message: str) -> Classification:
                 ("monthly", r"\b(monthly|every month|per month|har mahine|mahina)\b"),
             ) if matches(pattern, m)
         ]
-        anchor = re.search(r"\b(?:from|on|starting)\s+(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)?\b(?!-)", m)
+        anchor = re.search(ANCHOR, m)
         day = int(anchor.group(1)) if anchor else None
         start = date_from(m)
         if day is not None and not 1 <= day <= 31:
@@ -190,7 +261,9 @@ def local_classify(message: str) -> Classification:
         return result("price", amount=amount_from(m))
     if matches(r"\b(should|safe|safest|good|better|risk|compare|versus|vs|fd|benefit|why|how does|worth investing|chahiye|sahi|fayda|nuksan|kya)\b|चाहिए", m):
         return result("education")
-    if matches(r"\b(don't|do not|never|not buy|avoid buying|cancel purchase|no purchase)\b", m):
+    if matches(r"\b(?:what is|tell me about|explain)\b", m):
+        return result("education")
+    if matches(NEGATED, m) or matches(INFORMATIONAL, m) or matches(r"\b(avoid buying|cancel purchase|no purchase|maybe|considering|thinking)\b", m):
         return result("ambiguous")
     if matches(r"\b(buy|purchase|get me|invest|kharid\w*|le lo|le lena|lena hai|lelo|khareed\w*)\b|खरीद", m):
         return result("purchase", amount=amount_from(m))
