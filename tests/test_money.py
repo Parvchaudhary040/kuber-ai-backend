@@ -18,7 +18,9 @@ class MoneyTests(unittest.TestCase):
                 validate_amount(number)
 
     def test_limits_and_zero_quantity(self):
-        self.assertEqual(validate_amount("100000"), Decimal("100000.00"))
+        self.assertEqual(validate_amount("50000"), Decimal("50000.00"))
+        with self.assertRaises(DomainError):
+            validate_amount("50000.01")
         self.assertEqual(validate_amount("1"), Decimal("1.00"))
         with self.assertRaisesRegex(DomainError, "too small"):
             gold_quantity(Decimal("1.00"), Decimal("100000.00"))

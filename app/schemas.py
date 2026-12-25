@@ -5,6 +5,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StrictBool, field_validator
 
 from app.money import decimal_value
+from app.intents import Intent
 
 # Decimal strings and integer JSON values are accepted. Floats are rejected before
 # Pydantic conversion; a client should send "333.33", not 333.33.
@@ -94,6 +95,32 @@ class SipResponse(BaseModel):
     @classmethod
     def normalize_timestamp(cls, value: datetime) -> datetime:
         return utc_timestamp(value)
+
+
+class ChatRequest(InputModel):
+    message: str = Field(min_length=1, max_length=2000)
+
+    @field_validator("message")
+    @classmethod
+    def validate_message(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Message cannot be blank")
+        return value
+
+
+class ChatResponse(BaseModel):
+    intent: Intent
+    reply: str
+    action: str | None = None
+    code: str | None = None
+    quote: QuoteResponse | None = None
+    receipt: LedgerResponse | None = None
+    sip: SipResponse | None = None
+    sips: list[SipResponse] | None = None
+    price: Decimal | None = None
+    amount: Decimal | None = None
+    grams: Decimal | None = None
 
 
 def utc_timestamp(value: datetime) -> datetime:

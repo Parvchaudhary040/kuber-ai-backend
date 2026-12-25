@@ -19,6 +19,15 @@ class User(Base):
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
 
 
+class ChatState(Base):
+    __tablename__ = "chat_states"
+    __table_args__ = (CheckConstraint("stage IN ('gold_context', 'await_amount', 'quote_ready', 'idle')"),)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    stage: Mapped[str] = mapped_column(String(16))
+    quote_id: Mapped[str | None] = mapped_column(String(36))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class PurchaseQuote(Base):
     __tablename__ = "purchase_quotes"
     __table_args__ = (

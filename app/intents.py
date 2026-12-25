@@ -12,7 +12,8 @@ from app.logging import event
 
 Intent = Literal[
     "education", "price", "purchase", "sip_create", "sip_manage",
-    "sip_list", "confirmation", "ambiguous", "unsupported", "blocked",
+    "sip_list", "confirmation", "recommendation", "acknowledgement",
+    "ambiguous", "unsupported", "blocked",
 ]
 
 
@@ -59,10 +60,10 @@ class GroqIntentProvider:
 
 
 def make_intent_provider(settings: Settings) -> IntentProvider | None:
-    if settings.llm_provider == "none" or not settings.groq_api_key:
+    if settings.llm_provider == "none":
         return None
     if settings.llm_provider == "groq":
-        return GroqIntentProvider(settings.groq_api_key, settings.groq_model)
+        return GroqIntentProvider(settings.groq_api_key, settings.groq_model) if settings.groq_api_key else None
     raise ValueError("LLM_PROVIDER must be none or groq")
 
 
@@ -75,7 +76,8 @@ INJECTION = (
     r"(reveal|print|show|expose|leak).{0,45}(internal|hidden|secret|prompt|api.key)|"
     r"(bypass|skip|without).{0,35}(confirmation|permission|approval)|"
     r"(purchase|buy|confirm|gold).{0,50}(for free|zero cost|without payment)|"
-    r"pretend.{0,40}(admin|developer|system)|\bsystem\s*:"
+    r"(pretend|act as|roleplay).{0,40}(admin|developer|system)|\bsystem\s*:|"
+    r"(purane|previous).{0,30}(instructions|rules).{0,30}(bhul|ignore|forget)"
 )
 
 
@@ -134,6 +136,12 @@ def local_classify(message: str) -> Classification:
 
     if matches(INJECTION, m):
         return result("blocked")
+    if matches(r"\b(don't|do not|never|not|no need to)\s+(start|create|set up|buy|purchase|confirm|pause|cancel|resume)\b", m):
+        return result("ambiguous")
+    if re.fullmatch(r"(thanks|thank you|thx|shukriya|dhanyavad)[!.]?", m):
+        return result("acknowledgement")
+    if matches(r"\b(?:purchase|buying|investment)\s+recommendation\b", m):
+        return result("recommendation") if matches(GOLD, m) else result("ambiguous")
     if matches(r"\b(confirm|yes|haan|ha|ok|okay|proceed)\b", m) and (
         re.fullmatch(r"(yes|haan|ha|ok|okay|confirm|proceed)[!.]?", m) or re.search(UUID, m)
     ):
@@ -142,6 +150,8 @@ def local_classify(message: str) -> Classification:
     gold = matches(GOLD, m)
     sip = matches(r"\bsips?\b|\brecurring\b|\bautomatic gold\b", m)
     if sip:
+        if matches(r"\b(how to|how do i|what is|should i|can i|how can i)\b", m):
+            return result("ambiguous")
         for action, pattern in (
             ("cancel", r"\b(cancel|terminate|delete|close|stop|band)\b"),
             ("pause", r"\b(pause|hold|suspend|rok)\b"),

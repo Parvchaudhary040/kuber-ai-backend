@@ -53,9 +53,13 @@ def initial_date(body: SipRequest, now: date) -> tuple[date, int]:
 
 
 def create_sip(db: Session, user_id: str, body: SipRequest, key: str | None,
-               provider: GoldPriceProvider, clock: Clock, request_id: str) -> Sip:
+               provider: GoldPriceProvider, clock: Clock, request_id: str,
+               start_identity: str | None = None) -> Sip:
     amount = validate_amount(body.amount)
-    fingerprint = request_key(None, "sip", amount, body.frequency, body.start_date, body.anchor_day)
+    # Keep retries of a relative chat date stable even after midnight.
+    fingerprint = request_key(None, "sip", amount, body.frequency,
+                              start_identity if start_identity is not None else body.start_date,
+                              body.anchor_day)
     key = request_key(key, fingerprint) if key is not None else fingerprint
     with db.begin():
         lock_user(db, user_id)

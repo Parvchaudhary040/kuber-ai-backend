@@ -9,18 +9,20 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.clock import SystemClock
+from app.chat import answer_chat
 from app.config import Settings
 from app.db import make_engine, make_sessions
 from app.errors import DomainError
 from app.identity import validate_user
+from app.intents import make_intent_provider
 from app.logging import event
 from app.price import get_price, price_provider
 from app.purchases import confirm_quote, create_quote, ledger_entries
-from app.schemas import ConfirmRequest, LedgerResponse, PriceResponse, QuoteRequest, QuoteResponse, SipAction, SipRequest, SipResponse
+from app.schemas import ChatRequest, ChatResponse, ConfirmRequest, LedgerResponse, PriceResponse, QuoteRequest, QuoteResponse, SipAction, SipRequest, SipResponse
 from app.sips import change_sip, create_sip, list_sips
 
 
-def create_app(settings: Settings | None = None, *, engine=None, clock=None, provider=None) -> FastAPI:
+def create_app(settings: Settings | None = None, *, engine=None, clock=None, provider=None, classifier=None) -> FastAPI:
     settings = settings or Settings.from_env()
     engine = engine or make_engine(settings.database_url)
 
@@ -34,6 +36,7 @@ def create_app(settings: Settings | None = None, *, engine=None, clock=None, pro
     app.state.sessions = make_sessions(engine)
     app.state.clock = clock or SystemClock()
     app.state.provider = provider or price_provider(settings)
+    app.state.classifier = classifier if classifier is not None else make_intent_provider(settings)
 
     @app.middleware("http")
     async def request_log(request: Request, call_next):
@@ -85,6 +88,12 @@ def create_app(settings: Settings | None = None, *, engine=None, clock=None, pro
     @app.get("/gold/price", response_model=PriceResponse)
     def gold_price():
         return PriceResponse(price=get_price(app.state.provider))
+
+    @app.post("/chat", response_model=ChatResponse)
+    def chat(body: ChatRequest, request: Request, user_id: str = Depends(user),
+             key: str | None = Header(None, alias="Idempotency-Key")):
+        return answer_chat(app.state.sessions, user_id, body.message, key, app.state.provider,
+                           app.state.classifier, app.state.clock, request.state.request_id)
 
     @app.post("/purchases/quote", response_model=QuoteResponse)
     def quote(body: QuoteRequest, request: Request, user_id: str = Depends(user),

@@ -32,9 +32,13 @@ def verify(request, execute, user: str, now, direct_only: bool):
         reply = post("/chat", {"message": "Is gold a good investment right now?"})
         assert reply["intent"] == "education"
         print("Conversation:", reply["reply"])
+        recommendation = post("/chat", {"message": "purchase recommendation"})
+        assert recommendation["intent"] == "recommendation"
+        assert post("/chat", {"message": "digital gold purchase"})["action"] == "ask_amount"
+        quote = post("/chat", {"message": "333.33 rupees"})["quote"]
+        assert post("/chat", {"message": "333.33 rupees"})["quote"]["id"] == quote["id"]
     else:
-        print("Conversation not exercised: direct-only verification.")
-    quote = post("/purchases/quote", {"amount": "333.33"})
+        quote = post("/purchases/quote", {"amount": "333.33"})
     assert quote["grams"] == "0.0333" or quote["price"] != "10000.00"
     assert post("/purchases/quote", {"amount": "333.33"})["id"] == quote["id"]
     path = f"/purchases/{quote['id']}/confirm"
@@ -44,7 +48,12 @@ def verify(request, execute, user: str, now, direct_only: bool):
     print("Purchase confirmed once:", receipt["id"], receipt["amount"], receipt["grams"])
     start = now + timedelta(days=1)
     body = {"amount": "100.00", "frequency": "daily", "start_date": start.isoformat()}
-    sip = post("/sips", body)
+    if direct_only:
+        sip = post("/sips", body)
+    else:
+        message = f"SIP of Rs 100 daily starting {start.isoformat()}"
+        sip = post("/chat", {"message": message})["sip"]
+        assert post("/chat", {"message": message})["sip"]["id"] == sip["id"]
     assert post("/sips", body)["id"] == sip["id"]
     execute(start + timedelta(days=2))
     execute(start + timedelta(days=2))  # intentionally retry worker run
@@ -69,8 +78,7 @@ def verify(request, execute, user: str, now, direct_only: bool):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--local", action="store_true")
-    parser.add_argument("--direct-only", action="store_true",
-                        help="Skip the conversation route while screenshot comparison is blocked")
+    parser.add_argument("--direct-only", action="store_true", help="Exercise only the typed transaction endpoints")
     parser.add_argument("--base-url", default="http://127.0.0.1:8000")
     args = parser.parse_args()
     user = "verify-" + uuid4().hex[:12]

@@ -5,7 +5,7 @@ from app.errors import DomainError
 PAISE = Decimal("0.01")
 GRAM = Decimal("0.0001")
 MIN_AMOUNT = Decimal("1.00")
-MAX_AMOUNT = Decimal("100000.00")
+MAX_AMOUNT = Decimal("50000.00")
 MAX_PRICE = Decimal("999999999999.99")
 
 
@@ -24,7 +24,7 @@ def decimal_value(value) -> Decimal:
 def validate_amount(value) -> Decimal:
     amount = decimal_value(value)
     if not MIN_AMOUNT <= amount <= MAX_AMOUNT:
-        raise DomainError("amount_out_of_range", "Amount must be between INR 1.00 and INR 100000.00.")
+        raise DomainError("amount_out_of_range", "Amount must be between INR 1.00 and INR 50000.00.")
     if amount != amount.quantize(PAISE):
         raise DomainError("invalid_precision", "Enter no more than two decimal places.")
     return amount.quantize(PAISE)
