@@ -65,7 +65,7 @@ def create_sip(db: Session, user_id: str, body: SipRequest, key: str | None,
                               start_identity if start_identity is not None else body.start_date,
                               body.anchor_day)
     explicit_key = key is not None
-    key = request_key(key, fingerprint) if key is not None else fingerprint
+    key = request_key(key) if explicit_key else fingerprint
     with db.begin():
         lock_user(db, user_id)
         sip = db.scalar(select(Sip).where(Sip.user_id == user_id, Sip.request_key == key))
@@ -189,7 +189,7 @@ def process_due(sessions, provider: GoldPriceProvider, clock: Clock,
                 if not execute_one(sessions, owner, sip_id, as_of, provider, clock, run_id):
                     break
                 executed += 1
-            except DomainError as exc:
+            except DomainError:
                 # No ledger or next-date update survives a failed price lookup/calculation.
                 failed += 1
                 break

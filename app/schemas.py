@@ -2,7 +2,7 @@ from datetime import date, datetime, timezone
 from decimal import Decimal
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StrictBool, field_validator
+from pydantic import AfterValidator, BaseModel, BeforeValidator, ConfigDict, Field, StrictBool, field_validator
 
 from app.money import decimal_value
 from app.intents import Intent
@@ -17,6 +17,15 @@ def exact_decimal(value):
 
 
 ExactDecimal = Annotated[Decimal, BeforeValidator(exact_decimal)]
+
+
+def utc_timestamp(value: datetime) -> datetime:
+    # SQLite drops timezone metadata, while Postgres preserves it.
+    # Return stable UTC timestamps for both the initial and replayed receipts.
+    return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)
+
+
+UtcTimestamp = Annotated[datetime, AfterValidator(utc_timestamp)]
 Frequency = Literal["daily", "weekly", "monthly"]
 SipAction = Literal["pause", "resume", "cancel"]
 
@@ -39,16 +48,11 @@ class QuoteResponse(BaseModel):
     amount: Decimal
     price: Decimal
     grams: Decimal
-    created_at: datetime
-    expires_at: datetime
+    created_at: UtcTimestamp
+    expires_at: UtcTimestamp
     status: Literal["pending", "confirmed", "expired"] = "pending"
     requires_confirmation: bool = True
     receipt_id: str | None = None
-
-    @field_validator("created_at", "expires_at")
-    @classmethod
-    def normalize_timestamp(cls, value: datetime) -> datetime:
-        return utc_timestamp(value)
 
 
 class LedgerResponse(BaseModel):
@@ -60,12 +64,7 @@ class LedgerResponse(BaseModel):
     amount: Decimal
     grams: Decimal
     price: Decimal
-    created_at: datetime
-
-    @field_validator("created_at")
-    @classmethod
-    def normalize_timestamp(cls, value: datetime) -> datetime:
-        return utc_timestamp(value)
+    created_at: UtcTimestamp
 
 
 class PriceResponse(BaseModel):
@@ -91,12 +90,7 @@ class SipResponse(BaseModel):
     anchor_day: int
     next_due: date
     status: Literal["active", "paused", "cancelled"]
-    created_at: datetime
-
-    @field_validator("created_at")
-    @classmethod
-    def normalize_timestamp(cls, value: datetime) -> datetime:
-        return utc_timestamp(value)
+    created_at: UtcTimestamp
 
 
 class ChatRequest(InputModel):
@@ -123,9 +117,3 @@ class ChatResponse(BaseModel):
     price: Decimal | None = None
     amount: Decimal | None = None
     grams: Decimal | None = None
-
-
-def utc_timestamp(value: datetime) -> datetime:
-    # SQLite drops timezone metadata, while Postgres preserves it.
-    # Return stable UTC timestamps for both the initial and replayed receipts.
-    return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)

@@ -1,5 +1,5 @@
 """Application-owned conversation orchestration; the classifier cannot write data."""
-from datetime import date, timedelta, timezone
+from datetime import date, timedelta
 from decimal import Decimal
 import re
 
@@ -12,7 +12,7 @@ from app.models import ChatState
 from app.money import gold_quantity, validate_amount
 from app.price import GoldPriceProvider, get_price
 from app.purchases import confirm_quote, create_quote, lookup_quote
-from app.schemas import ChatResponse, LedgerResponse, QuoteResponse, SipRequest, SipResponse
+from app.schemas import ChatResponse, LedgerResponse, SipRequest, SipResponse, utc_timestamp
 from app.sips import change_sip, create_sip, list_sips
 
 CONTEXT_TTL = timedelta(minutes=15)
@@ -25,10 +25,7 @@ def context(sessions, user_id: str, clock: Clock) -> tuple[str, str | None]:
         state = db.get(ChatState, user_id)
         if state is None:
             return "idle", None
-        updated = state.updated_at
-        if updated.tzinfo is None:  # SQLite adapter timestamps
-            updated = updated.replace(tzinfo=timezone.utc)
-        if clock.now() - updated > CONTEXT_TTL:
+        if clock.now() - utc_timestamp(state.updated_at) > CONTEXT_TTL:
             return "idle", None
         return state.stage, state.quote_id
 
@@ -46,12 +43,9 @@ def set_context(sessions, user_id: str, clock: Clock, stage: str, quote_id: str 
 def parse_start(value: str | None, clock: Clock) -> date | None:
     if value is None:
         return None
-    if value == "today":
-        return today(clock)
-    if value == "tomorrow":
-        return today(clock) + timedelta(days=1)
-    if value == "yesterday":
-        return today(clock) - timedelta(days=1)
+    offsets = {"today": 0, "tomorrow": 1, "yesterday": -1}
+    if value in offsets:
+        return today(clock) + timedelta(days=offsets[value])
     try:
         return date.fromisoformat(value)
     except ValueError:

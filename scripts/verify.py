@@ -70,8 +70,8 @@ def verify(request, execute, user: str, now, direct_only: bool):
     headers = {"X-User-ID": user}
     def get(path):
         return request("GET", path, None, headers)
-    def post(path, body, **extra):
-        return request("POST", path, body, {**headers, **extra})
+    def post(path, body):
+        return request("POST", path, body, headers)
 
     assert get("/health")["status"] == "ok"
     if not direct_only:

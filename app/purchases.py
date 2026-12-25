@@ -1,4 +1,4 @@
-from datetime import timedelta, timezone
+from datetime import timedelta
 from decimal import Decimal
 
 from sqlalchemy import select
@@ -43,10 +43,10 @@ def create_quote(db: Session, user_id: str, amount: Decimal, key: str | None,
         quote = db.scalar(select(PurchaseQuote).where(
             PurchaseQuote.user_id == user_id, PurchaseQuote.request_key == key,
         ))
-        if quote:
+        duplicate = quote is not None
+        if quote is not None:
             if quote.amount != amount:
                 raise DomainError("idempotency_conflict", "This key already belongs to another amount.", 409)
-            duplicate = True
         else:
             price = get_price(provider)
             now = clock.now()
@@ -55,7 +55,6 @@ def create_quote(db: Session, user_id: str, amount: Decimal, key: str | None,
                                   created_at=now, expires_at=now + timedelta(minutes=10))
             db.add(quote)
             db.flush()
-            duplicate = False
         result = quote_state(db, quote, clock)
     event("purchase_quote_reused" if duplicate else "purchase_quote_created",
           user_id=user_id, request_id=request_id, quote_id=quote.id,
@@ -80,10 +79,7 @@ def confirm_quote(db: Session, user_id: str, quote_id: str, confirmed: bool,
             Ledger.execution_key == execution_key, Ledger.user_id == user_id))
         duplicate = receipt is not None
         if receipt is None:
-            expires = quote.expires_at
-            if expires.tzinfo is None:  # SQLite test adapter returns naive UTC
-                expires = expires.replace(tzinfo=timezone.utc)
-            if clock.now() >= expires:
+            if clock.now() >= utc_timestamp(quote.expires_at):
                 raise DomainError("quote_expired", "Quote expired; request a new quote with a new key.", 409)
             receipt = Ledger(user_id=user_id, source="purchase", origin_id=quote.id,
                              execution_key=execution_key, amount=quote.amount,

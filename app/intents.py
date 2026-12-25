@@ -61,11 +61,9 @@ class GroqIntentProvider:
 
 
 def make_intent_provider(settings: Settings) -> IntentProvider | None:
-    if settings.llm_provider == "none":
-        return None
-    if settings.llm_provider == "groq":
-        return GroqIntentProvider(settings.groq_api_key, settings.groq_model) if settings.groq_api_key else None
-    raise ValueError("LLM_PROVIDER must be none or groq")
+    if settings.llm_provider == "groq" and settings.groq_api_key:
+        return GroqIntentProvider(settings.groq_api_key, settings.groq_model)
+    return None  # Settings already validates supported providers.
 
 
 SCALES = {"k": 1000, "thousand": 1000, "thousands": 1000, "hazaar": 1000, "hazar": 1000,
