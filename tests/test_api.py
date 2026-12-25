@@ -7,14 +7,13 @@ import unittest
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
-from sqlalchemy import select, text
+from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
 from app.clock import FrozenClock
 from app.db import initialize, make_engine
 from app.main import create_app
-from app.models import Ledger
-from app.price import FailingPriceProvider, FixedPriceProvider
+from app.price import FailingPriceProvider
 from app.sips import process_due
 
 
@@ -125,6 +124,19 @@ class ApiTests(unittest.TestCase):
             ids = list(pool.map(confirm, range(12)))
         self.assertEqual(len(set(ids)), 1)
         self.assertEqual(len(self.entries()), 1)
+
+    def test_concurrent_request_creation(self):
+        def create(_):
+            with TestClient(self.app) as client:
+                quote = client.post("/purchases/quote", json={"amount": "50"}, headers=self.headers)
+                sip = client.post("/sips", json={"amount": "100", "frequency": "daily"}, headers=self.headers)
+                self.assertEqual(quote.status_code, 200, quote.text)
+                self.assertEqual(sip.status_code, 200, sip.text)
+                return quote.json()["id"], sip.json()["id"]
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            ids = list(pool.map(create, range(8)))
+        self.assertEqual(len(set(ids)), 1)
+        self.assertEqual(self.entries(), [])
 
     def test_monthly_three_instalments_restarts_and_unique_due(self):
         sip = self.sip(anchor_day=31)
