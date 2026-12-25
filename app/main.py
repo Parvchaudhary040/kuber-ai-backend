@@ -1,0 +1,110 @@
+from contextlib import asynccontextmanager
+from uuid import uuid4
+
+from fastapi import Depends, FastAPI, Header, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session
+
+from app.clock import SystemClock
+from app.config import Settings
+from app.db import make_engine, make_sessions
+from app.errors import DomainError
+from app.identity import validate_user
+from app.logging import event
+from app.price import get_price, price_provider
+from app.purchases import confirm_quote, create_quote, ledger_entries
+from app.schemas import ConfirmRequest, LedgerResponse, PriceResponse, QuoteRequest, QuoteResponse
+
+
+def create_app(settings: Settings | None = None, *, engine=None, clock=None, provider=None) -> FastAPI:
+    settings = settings or Settings.from_env()
+    engine = engine or make_engine(settings.database_url)
+
+    @asynccontextmanager
+    async def lifespan(_):
+        event("api_started")
+        yield
+        event("api_stopped")
+
+    app = FastAPI(title="Kuber.AI backend simulation", lifespan=lifespan)
+    app.state.sessions = make_sessions(engine)
+    app.state.clock = clock or SystemClock()
+    app.state.provider = provider or price_provider(settings)
+
+    @app.middleware("http")
+    async def request_log(request: Request, call_next):
+        request.state.request_id = str(uuid4())
+        supplied = request.headers.get("X-User-ID")
+        try:
+            request.state.user_id = validate_user(supplied) if supplied else None
+        except DomainError:
+            request.state.user_id = None
+        fields = dict(request_id=request.state.request_id, user_id=request.state.user_id,
+                      method=request.method, path=request.url.path)
+        event("request_started", **fields)
+        response = await call_next(request)
+        event("request_completed", status=response.status_code, **fields)
+        response.headers["X-Request-ID"] = request.state.request_id
+        return response
+
+    @app.exception_handler(DomainError)
+    async def domain_error(request: Request, exc: DomainError):
+        event("domain_error", user_id=request.state.user_id,
+              request_id=request.state.request_id, code=exc.code)
+        return JSONResponse(status_code=exc.status, content={"code": exc.code, "message": exc.message})
+
+    @app.exception_handler(RequestValidationError)
+    async def validation_error(request: Request, exc: RequestValidationError):
+        event("validation_error", request_id=request.state.request_id, user_id=request.state.user_id)
+        # Avoid echoing arbitrary input or secret-like values.
+        errors = [{"field": ".".join(map(str, item["loc"])), "message": item["msg"]} for item in exc.errors()]
+        return JSONResponse(status_code=422, content={"code": "validation_error", "errors": errors})
+
+    @app.exception_handler(SQLAlchemyError)
+    async def database_error(request: Request, exc: SQLAlchemyError):
+        event("database_error", request_id=request.state.request_id, user_id=request.state.user_id,
+              error_type=type(exc).__name__)
+        return JSONResponse(status_code=503, content={"code": "database_unavailable", "message": "Please retry."})
+
+    def session():
+        with app.state.sessions() as db:
+            yield db
+
+    def user(x_user_id: str = Header(..., alias="X-User-ID")) -> str:
+        return validate_user(x_user_id)
+
+    @app.get("/health")
+    def health(db: Session = Depends(session)):
+        db.execute(text("SELECT 1"))
+        return {"status": "ok", "database": "ready"}
+
+    @app.get("/gold/price", response_model=PriceResponse)
+    def gold_price():
+        return PriceResponse(price=get_price(app.state.provider))
+
+    @app.post("/purchases/quote", response_model=QuoteResponse)
+    def quote(body: QuoteRequest, request: Request, user_id: str = Depends(user),
+              db: Session = Depends(session), key: str | None = Header(None, alias="Idempotency-Key")):
+        return create_quote(db, user_id, body.amount, key, app.state.provider, app.state.clock,
+                            request.state.request_id)
+
+    @app.post("/purchases/{quote_id}/confirm", response_model=LedgerResponse)
+    def confirm(quote_id: str, body: ConfirmRequest, request: Request,
+                user_id: str = Depends(user), db: Session = Depends(session)):
+        return confirm_quote(db, user_id, quote_id, body.confirm, app.state.clock, request.state.request_id)
+
+    @app.get("/purchases", response_model=list[LedgerResponse])
+    def purchases(user_id: str = Depends(user), db: Session = Depends(session)):
+        return ledger_entries(db, user_id, purchases_only=True)
+
+    @app.get("/ledger", response_model=list[LedgerResponse])
+    def ledger(user_id: str = Depends(user), db: Session = Depends(session)):
+        return ledger_entries(db, user_id)
+
+    return app
+
+
+app = create_app()

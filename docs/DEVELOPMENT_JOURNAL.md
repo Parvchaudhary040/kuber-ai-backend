@@ -1,0 +1,23 @@
+# Factual development journal
+
+This records decisions and observations made during implementation, not the applicant's personal experiences.
+
+1. **Database:** PostgreSQL in Compose; rejected memory-only lists because retries and worker restarts must remain durable. SQLite is a local adapter for supported tests, not equivalent proof of PostgreSQL locking.
+2. **Price provider:** fixed configurable INR/gram and an explicit failing provider; rejected silently using zero or stale quotes. Newly created quotes/instalments fail closed while an already issued quote uses its unexpired locked-in price.
+3. **Rounding:** floor gold to four decimals (never credit more grams than bought); INR values are exact and must have at most two decimals. Rejected floating-point math and silent currency rounding.
+4. **Duplicate requests:** stable default key by amount (purchase), with explicit key for intended repeats. Rejected random IDs on every retry because a client could lose the first response; avoid accidental repeat purchases even after a confirmation.
+5. **Confirmation:** immutable ledger keyed by quote, user/quote locked in one transaction. Rejected LLM-triggered or implicit charging, mutable balance-only records, and a second charge on confirmation retry.
+
+## Actual AI output error and correction observed
+
+Initial smoke check (Python 3.14 / local SQLite) did not pass: a confirmed receipt and its replay had the same ledger ID but their JSON timestamps differed. The initial ORM response had a UTC `Z` suffix while SQLite persisted a naive timestamp. The original schema merely declared `created_at: datetime`. The equality assertion failed in the local smoke test.
+
+Correction: the response validators normalize timestamps to UTC, restoring timezone metadata only for the known SQLite adapter. The corrected receipt and replay must be checked byte-for-byte at the JSON object level. This is an actual generated-code flaw, not a user-written correction or invented interview experience.
+
+## Environment observations
+
+- Initial workspace was empty, with no repository. Initialized a new repository named `kuber-ai-backend` and used an explicit AI commit identity to avoid impersonating the applicant.
+- Python on this machine is 3.14.4; the container pins Python 3.11.
+- Docker CLI is installed, but initial engine connection failed (Docker Desktop Linux pipe missing).
+- Pytest and APScheduler were not installed; the initial pip installation returned no matching distributions.
+- The assignment was parsed completely (5 pages); the journey PDF had no text and attachment materialization failed. Do not claim the ten screenshot pages were actually seen.

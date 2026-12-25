@@ -1,0 +1,102 @@
+from datetime import date, datetime, timezone
+from decimal import Decimal
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StrictBool, field_validator
+
+from app.money import decimal_value
+
+# Decimal strings and integer JSON values are accepted. Floats are rejected before
+# Pydantic conversion; a client should send "333.33", not 333.33.
+def exact_decimal(value):
+    try:
+        return decimal_value(value)
+    except Exception as exc:
+        raise ValueError(str(exc)) from exc
+
+
+ExactDecimal = Annotated[Decimal, BeforeValidator(exact_decimal)]
+Frequency = Literal["daily", "weekly", "monthly"]
+SipAction = Literal["pause", "resume", "cancel"]
+
+
+class InputModel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class QuoteRequest(InputModel):
+    amount: ExactDecimal
+
+
+class ConfirmRequest(InputModel):
+    confirm: StrictBool
+
+
+class QuoteResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    amount: Decimal
+    price: Decimal
+    grams: Decimal
+    created_at: datetime
+    expires_at: datetime
+    requires_confirmation: Literal[True] = True
+
+    @field_validator("created_at", "expires_at")
+    @classmethod
+    def normalize_timestamp(cls, value: datetime) -> datetime:
+        return utc_timestamp(value)
+
+
+class LedgerResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    source: Literal["purchase", "sip"]
+    origin_id: str
+    due_date: date | None
+    amount: Decimal
+    grams: Decimal
+    price: Decimal
+    created_at: datetime
+
+    @field_validator("created_at")
+    @classmethod
+    def normalize_timestamp(cls, value: datetime) -> datetime:
+        return utc_timestamp(value)
+
+
+class PriceResponse(BaseModel):
+    price: Decimal
+    currency: Literal["INR"] = "INR"
+    unit: Literal["gram"] = "gram"
+    simulated: Literal[True] = True
+
+
+class SipRequest(InputModel):
+    amount: ExactDecimal
+    frequency: Frequency
+    start_date: date | None = None
+    anchor_day: int | None = Field(default=None, ge=1, le=31, strict=True)
+
+
+class SipResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    amount: Decimal
+    frequency: Frequency
+    start_date: date
+    anchor_day: int
+    next_due: date
+    status: Literal["active", "paused", "cancelled"]
+    created_at: datetime
+
+    @field_validator("created_at")
+    @classmethod
+    def normalize_timestamp(cls, value: datetime) -> datetime:
+        return utc_timestamp(value)
+
+
+def utc_timestamp(value: datetime) -> datetime:
+    # SQLite drops timezone metadata, while Postgres preserves it.
+    # Return stable UTC timestamps for both the initial and replayed receipts.
+    return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)
