@@ -1,6 +1,6 @@
 # Assignment implementation plan
 
-Source: Simplify Money, Software Engineering Intern (Gen AI, Python), 5-page assignment. All pages read. The separate 10-page journey PDF was image-only; retrieval of the image pixels failed. Do not assert the original application's wording or transaction details without viewing the screenshots. Conversation copy must be clearly identified as this implementation's original wording.
+Source: Simplify Money, Software Engineering Intern (Gen AI, Python), 5-page assignment. All pages read. Initially the separate 10-page journey PDF was image-only and attachment retrieval failed; a matching local copy was then located and all ten image pages reviewed before conversation orchestration. See JOURNEY_REVIEW.md. No final purchase receipt was visible. Conversation copy is this implementation's original wording.
 
 ## Requirements and verification map
 
@@ -36,7 +36,8 @@ The LLM never calls tools or observes secret config, identity tokens, balances o
 ## Schema
 
 * users: id (demo identity, PK); lock row serializes creation of an owner's requests.
-* purchase_quotes: id, user_id, request_key, INR/gram price, INR amount, gold grams, created/expires, confirmed flag; UNIQUE(user_id, request_key).
+* chat_states: user_id (PK), stage, quote_id, updated_at; short-lived user-specific context.
+* purchase_quotes: id, user_id, request_key, INR/gram price, INR amount, gold grams, created/expires; confirmed status is represented by the uniquely keyed ledger receipt. UNIQUE(user_id, request_key).
 * sips: id, user_id, request_key, INR amount, frequency, anchor day, next_due, status, created; UNIQUE(user_id, request_key).
 * ledger: id, user_id, source (purchase/sip), origin_id, due_date, INR amount and price, gold grams, created. Unique source identity (purchase quote or SIP+due date). DB trigger forbids updates/deletes. Transactions and locks bind ledger and state mutation.
 
@@ -64,7 +65,7 @@ Worker supports a one-shot supervised demo with an explicit as-of date. Normal e
 1. Traceable plan + environment and foundation.
 2. Monetary kernel, quote and confirm, database invariants and history.
 3. SIP calendar/execution and separate worker.
-4. Conversation classification and routing (after viewing real journey, or a clearly documented limitation).
+4. Conversation classification and routing (classifier created first; routing after viewing real journey).
 5. Tests, rounding mutation, verification, README and audit.
 
 Production exclusions: real payments, auth/token verification, investment personalization, actual market data, migrations for pre-existing schemas, cloud hosting. Database init is for this fresh simulation. 
