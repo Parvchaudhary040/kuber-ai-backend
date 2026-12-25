@@ -10,6 +10,8 @@ This records decisions and observations made during implementation, not the appl
 6. **SIP cadence:** calendar-day recurrence in India time, with monthly original anchor retained after a short month (Jan 31 → Feb 28/29 → Mar 31). Rejected adding 30 days or permanently moving the anchor to 28.
 7. **Misses and pause:** each worker tick inspects persisted due dates, replays missed active instalments at current simulated price, bounded to 100 per SIP per tick; explicit pause means no back-charge for missed days when resumed. Rejected scheduler-only job history and catch-up during a pause.
 8. **Concurrency:** use owner row locks plus quote/SIP row locks, unique ledger execution keys, and atomic state/ledger writes. Rejected process-local mutexes because the API and worker are separate containers.
+9. **Language-provider safety:** classify to a closed Pydantic type, keep injection filtering and mutation evidence deterministic. Rejected unrestricted LLM tool calling and relying on LLM-only amounts or confirmations. The model is optional and can add read-only semantic understanding; malformed/unavailable providers fall back.
+10. **Test runner:** maintained the tests in unittest-compatible form so they run with Pytest and in a constrained local environment. The actual Pytest run became possible using a cached Pytest 8.3.3 package; no claim of installed container dependencies is made.
 
 ## Actual AI output error and correction observed
 
@@ -24,3 +26,7 @@ Correction: the response validators normalize timestamps to UTC, restoring timez
 - Docker CLI is installed, but initial engine connection failed (Docker Desktop Linux pipe missing).
 - Pytest and APScheduler were not installed; the initial pip installation returned no matching distributions.
 - The assignment was parsed completely (5 pages); the journey PDF had no text and attachment materialization failed. Do not claim the ten screenshot pages were actually seen.
+- Local purchase/SIP suite: 14 tests passed under unittest, then 14 passed using cached Pytest 8.3.3.
+- Intent classifier suite: six tests passed under unittest, including all 16 supplied examples and SIP command forms.
+- Real mutation check changed the rounding from DOWN to HALF_UP, causing `Decimal('0.0020') != Decimal('0.0019')`. The script restored the original source in a finally block and the test passed.
+- Python 3.11.15 is also present in a managed installation but lacks the needed dependencies. Package installation failed and Docker Desktop start was requested but the Linux server remained unreachable.

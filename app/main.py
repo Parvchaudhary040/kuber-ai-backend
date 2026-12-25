@@ -79,7 +79,7 @@ def create_app(settings: Settings | None = None, *, engine=None, clock=None, pro
 
     @app.get("/health")
     def health(db: Session = Depends(session)):
-        db.execute(text("SELECT 1"))
+        db.execute(text("SELECT id FROM users LIMIT 1"))
         return {"status": "ok", "database": "ready"}
 
     @app.get("/gold/price", response_model=PriceResponse)
