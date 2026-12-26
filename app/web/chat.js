@@ -301,18 +301,6 @@ $("#activity").onclick = () => {
   load("/ledger");
 };
 
-function menu(open) {
-  $("#actions").hidden = !open;
-  $("#add").setAttribute("aria-expanded", open);
-}
-$("#add").onclick = () => recorder ? stopRecording(true) : menu($("#actions").hidden);
-document.addEventListener("click", event => {
-  if (!event.target.closest("#add")) menu(false);
-});
-document.addEventListener("keydown", event => {
-  if (event.key === "Escape") menu(false);
-});
-
 function checkLog(file) {
   panel.close();
   conversation(file ? "Check " + file.name : "Check the sample transaction log", async () => {
@@ -320,7 +308,7 @@ function checkLog(file) {
     return api("/reconciliation", log);
   });
 }
-$("#check").onclick = $("#logs").onclick = () => {
+$("#check").onclick = () => {
   openPanel("Check transactions",
     node("p", "Check a JSON event log for duplicate charges, missing confirmations and other issues. This won’t change your ledger."),
     options(button("Check sample log", () => checkLog(), "primary"),
@@ -334,10 +322,13 @@ $("#json").onchange = event => {
 
 const hint = $("#hint");
 const mic = $("#mic");
+const discardButton = $("#discard");
+const uploadButton = $("#upload");
 let recorder;
 let timer;
 
 async function transcribe(audio) {
+  uploadButton.hidden = true;
   setBusy(true);
   hint.textContent = "Transcribing…";
   try {
@@ -360,9 +351,7 @@ function stopRecording(discard) {
   mic.classList.remove("recording");
   mic.title = "Record voice message";
   mic.setAttribute("aria-label", mic.title);
-  $("#add").title = "More actions";
-  $("#add").setAttribute("aria-label", $("#add").title);
-  $("#add").style.transform = "";
+  discardButton.hidden = true;
   current.stream.getTracks().forEach(track => track.stop());
   if (discard) {
     current.onstop = null;
@@ -379,6 +368,7 @@ mic.onclick = async () => {
     return;
   }
   let stream;
+  uploadButton.hidden = true;
   setBusy(true);
   try {
     hint.textContent = "Waiting for microphone…";
@@ -392,22 +382,24 @@ mic.onclick = async () => {
     };
     current.start();
     recorder = current;
-    mic.disabled = $("#add").disabled = false;
+    mic.disabled = discardButton.disabled = false;
     mic.title = "Stop and transcribe";
     mic.setAttribute("aria-label", mic.title);
     mic.classList.add("recording");
-    $("#add").title = "Discard recording";
-    $("#add").setAttribute("aria-label", $("#add").title);
-    $("#add").style.transform = "rotate(45deg)";
+    discardButton.hidden = false;
     hint.textContent = "Recording… Tap the mic to stop.";
     timer = setTimeout(() => stopRecording(false), 60000);
   } catch {
     stream?.getTracks().forEach(track => track.stop());
-    hint.textContent = "Microphone unavailable. Use + to upload audio.";
+    hint.textContent = "Microphone unavailable.";
+    uploadButton.hidden = false;
     setBusy(false);
   }
 };
-$("#upload").onclick = () => {
+discardButton.onclick = () => {
+  if (recorder) stopRecording(true);
+};
+uploadButton.onclick = () => {
   if (input.value.trim()) hint.textContent = "Send or clear your draft before uploading.";
   else $("#audio").click();
 };

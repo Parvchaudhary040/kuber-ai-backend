@@ -32,7 +32,7 @@ Use the default demo authentication mode. The browser remembers a random demo us
 2. Clear the view with the pencil icon. Select **Start a gold SIP** and send the edited prompt to create a schedule. Use the plan controls to pause, resume or cancel it.
 3. Use **Track expenses** to record a sample expense and then show the total.
 4. Click **Check transactions** to analyse the included sample log or upload your own JSON. This check is separate from your account ledger.
-5. With Gemini configured, use the microphone or upload audio via **+**. Audio goes to the transcription provider. Review the transcript before pressing Send.
+5. With Gemini configured, use the microphone. If the microphone is unavailable, the composer offers an audio upload. Audio goes to the transcription provider. Review the transcript before pressing Send.
 
 ## Architecture
 

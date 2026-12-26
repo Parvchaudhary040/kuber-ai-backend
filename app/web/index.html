@@ -59,16 +59,11 @@
     <form id="composer">
       <textarea rows="1" maxlength="2000" id="message" aria-label="Message Kuber" placeholder="Ask Kuber anything…"></textarea>
       <div class="tools">
-        <button type="button" id="add" aria-label="More actions" aria-expanded="false" title="More actions">
-          <svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg>
-        </button>
-        <div class="menu" id="actions" hidden>
-          <button type="button" id="upload">Upload voice message</button>
-          <button type="button" id="logs">Check a transaction log</button>
-          <button type="button" data-prompt="Show my SIPs">Show my SIPs</button>
-          <button type="button" data-prompt="Show my total expenses">Summarise expenses</button>
-        </div>
         <span role="status" id="hint"></span>
+        <button type="button" id="upload" hidden>Upload audio</button>
+        <button type="button" id="discard" hidden title="Discard recording" aria-label="Discard recording">
+          <svg><use href="#close"/></svg>
+        </button>
         <button type="button" id="mic" title="Record voice message" aria-label="Record voice message">
           <svg viewBox="0 0 24 24"><rect x="8.5" y="2" width="7" height="13" rx="3.5"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4m-3 0h6"/></svg>
         </button>
