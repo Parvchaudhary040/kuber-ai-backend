@@ -1,6 +1,6 @@
 # Assignment compliance audit
 
-Evidence date: 25 December 2026. This is the original submission audit, preserved as the baseline. See [REVIEW_AUDIT.md](REVIEW_AUDIT.md) for the independent adversarial review and current verification status. PASS (LOCAL) is not a claim of verified PostgreSQL or Docker.
+Evidence date: 25 December 2026. This is the original submission audit, preserved as the baseline. See [REVIEW_AUDIT.md](REVIEW_AUDIT.md) for the independent adversarial review and [LIVE_VERIFICATION.md](LIVE_VERIFICATION.md) for subsequent live Docker/PostgreSQL, worker and Gemini evidence on 26 December. Historical PASS (LOCAL) rows are not claims of verified PostgreSQL or Docker at the time of the original audit.
 
 ## Evidence actually observed
 

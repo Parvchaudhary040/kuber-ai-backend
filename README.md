@@ -2,7 +2,7 @@
 
 An interview-friendly, simulated digital-gold backend for the Simplify Money Gen AI/Python internship assignment.
 
-**Current status:** the backend conversation, purchase and SIP APIs, database model, separate worker, optional Gemini classifier and all three bonus features are implemented. The ten screenshot pages were reviewed from a matching local PDF before the conversational orchestration was written. Docker/PostgreSQL execution and applicant-only submission artifacts remain unverified; see the audit.
+**Current status:** the backend conversation, purchase and SIP APIs, database model, separate worker, optional Gemini classifier and all three bonus features are implemented. The ten screenshot pages were reviewed from a matching local PDF before the conversational orchestration was written. 95 local tests passed, and live Compose HTTP, PostgreSQL-backed operations, scheduler execution, Gemini language classification and Gemini voice transcription were observed. See the [live verification report](docs/LIVE_VERIFICATION.md) for precise evidence and remaining limitations; applicant-only submission artifacts remain unverified.
 
 ## Quick start (target: under five minutes)
 
@@ -164,7 +164,7 @@ Transcription never creates a quote, executes a purchase or creates a SIP;
 the original chat and explicit quote-ID confirmation rules remain unchanged.
 Audio is sent to Gemini for recognition, not stored by this backend. Only upload
 synthetic demo recordings; raw voice and unreviewed transcripts are not logged.
-Provider contract and failure tests use mocks; live speech accuracy requires a key.
+Provider contract and failure tests use mocks. Live Gemini returned the expected transcript for one synthetic spoken command ([evidence](docs/LIVE_VERIFICATION.md)); speech accuracy across speakers, languages and noise remains unmeasured.
 
 ### Bonus: expense specialist
 
@@ -271,6 +271,7 @@ The application has no frontend and no external payment calls. Do not put real P
 - [Unfinished work](docs/UNFINISHED.md)
 - [Assignment audit](docs/AUDIT.md)
 - [Bonus assignment audit and test evidence](docs/BONUS_AUDIT.md)
+- [Live backend and Gemini verification](docs/LIVE_VERIFICATION.md)
 - [Walkthrough outline](docs/WALKTHROUGH.md)
 
 No recording, app feedback, transaction proof, personal experience or CV is fabricated in this repository. The observational journey review is provided; the applicant should attach their screenshot PDF and actual payment receipt/timestamp and add their personal teardown observations.

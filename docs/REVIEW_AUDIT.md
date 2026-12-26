@@ -1,5 +1,7 @@
 # Independent adversarial review — 25 December 2026
 
+Historical review snapshot. Subsequent live Compose HTTP/PostgreSQL, worker and Gemini verification is recorded in [LIVE_VERIFICATION.md](LIVE_VERIFICATION.md); remaining full-container test limits are stated there.
+
 ## Verdict
 
 The original repository was **not ready for submission** despite its passing tests. The review independently reread the five-page assignment and inspected the existing tracked source, tests and documentation. It reproduced critical unintended schedule creation, high-severity duplicate schedule and amount interpretation defects, and weaker-than-claimed audit/constraint coverage. The technical repairs are locally verified; **final acceptance remains conditional** on real PostgreSQL/Docker execution and applicant-only deliverables. No hidden evaluator tests were available.
