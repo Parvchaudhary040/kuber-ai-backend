@@ -4,7 +4,7 @@
 
 ChatGPT/Codex was used to read the written assignment, plan the backend, generate the code and tests, run local Python verification, inspect failures, correct actual mistakes, and draft technical documentation. Actual code commits use the explicitly configured OpenAI Codex identity for transparency. No applicant-authored fix or subjective experience is asserted.
 
-The classifier optionally uses Groq via a validated provider abstraction. No API key or live Groq call was available during local tests; fake providers exercised valid results, invalid structured results, timeouts, injection bypass and invented transaction fields. The default mode needs no LLM key.
+The classifier initially used Groq via a validated provider abstraction and was subsequently migrated to Gemini at the applicant's request. No live credential was available during local tests; fake providers exercised valid results, invalid structured results, timeouts, injection bypass and invented transaction fields. The default mode needs no LLM key.
 
 ## One concrete generated-code mistake
 

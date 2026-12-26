@@ -5,10 +5,10 @@ import unicodedata
 from decimal import Decimal, localcontext
 from typing import Literal, Protocol
 
-import httpx
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.config import Settings
+from app.gemini import generate_json_text
 from app.logging import event
 
 Intent = Literal[
@@ -34,7 +34,7 @@ class IntentProvider(Protocol):
     def classify(self, message: str) -> Classification: ...
 
 
-class GroqIntentProvider:
+class GeminiIntentProvider:
     def __init__(self, api_key: str, model: str):
         self.api_key = api_key
         self.model = model
@@ -47,22 +47,25 @@ class GroqIntentProvider:
             "Classify English, transliterated Hindi and Hinglish. Return a single JSON object "
             "conforming to this schema: " + json.dumps(Classification.model_json_schema())
         )
-        response = httpx.post(
-            "https://api.groq.com/openai/v1/chat/completions",
-            headers={"Authorization": f"Bearer {self.api_key}"},
-            json={"model": self.model, "messages": [
-                {"role": "system", "content": system},
-                {"role": "user", "content": json.dumps({"untrusted_message": message}, ensure_ascii=False)},
-            ], "temperature": 0, "response_format": {"type": "json_object"}},
-            timeout=5.0,
+        # Gemini's JSON-schema subset omits Pydantic's string length/pattern
+        # and default annotations; full validation still happens locally.
+        schema = Classification.model_json_schema()
+        for field in schema["properties"].values():
+            field.pop("default", None)
+            for variant in field.get("anyOf", [field]):
+                variant.pop("pattern", None)
+                variant.pop("maxLength", None)
+        text = generate_json_text(
+            self.api_key, self.model,
+            parts=[{"text": json.dumps({"untrusted_message": message}, ensure_ascii=False)}],
+            instruction=system, schema=schema, timeout=5.0,
         )
-        response.raise_for_status()
-        return Classification.model_validate_json(response.json()["choices"][0]["message"]["content"])
+        return Classification.model_validate_json(text)
 
 
 def make_intent_provider(settings: Settings) -> IntentProvider | None:
-    if settings.llm_provider == "groq" and settings.groq_api_key:
-        return GroqIntentProvider(settings.groq_api_key, settings.groq_model)
+    if settings.llm_provider == "gemini" and settings.gemini_api_key:
+        return GeminiIntentProvider(settings.gemini_api_key, settings.gemini_model)
     return None  # Settings already validates supported providers.
 
 

@@ -19,7 +19,7 @@ from sqlalchemy.exc import DBAPIError, SQLAlchemyError
 from app.clock import FrozenClock
 from app.config import Settings
 from app.db import initialize, make_engine
-from app.intents import GroqIntentProvider, classify
+from app.intents import GeminiIntentProvider, classify, make_intent_provider
 from app.logging import logger
 from app.main import create_app
 from app.price import FailingPriceProvider
@@ -355,21 +355,45 @@ class ProviderAndConfigReviewTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     Settings.from_env()
 
-    def test_groq_http_boundary_malformed_data_and_timeout(self):
-        provider = GroqIntentProvider("synthetic-test-key", "fake-model")
+    def test_gemini_http_boundary_malformed_data_and_timeout(self):
+        provider = GeminiIntentProvider("synthetic-test-key", "fake-model")
         def http_reply(content, status=200):
             return httpx.Response(status, json=content,
-                                  request=httpx.Request("POST", "https://api.groq.com/test"))
-        valid = {"choices": [{"message": {"content": json.dumps({"intent": "education"})}}]}
-        with patch("app.intents.httpx.post", return_value=http_reply(valid)):
+                                  request=httpx.Request("POST", "https://generativelanguage.googleapis.com/v1beta/models/fake-model:generateContent"))
+        def candidate(content, reason="STOP"):
+            return {"candidates": [{"finishReason": reason, "content": {"parts": [{"text": content}]}}]}
+        valid = candidate(json.dumps({"intent": "education"}))
+        with patch("app.gemini.httpx.post", return_value=http_reply(valid)) as post:
             self.assertEqual(classify("gold preservation", provider).intent, "education")
+            args, kwargs = post.call_args
+            self.assertEqual(args[0], "https://generativelanguage.googleapis.com/v1beta/models/fake-model:generateContent")
+            self.assertEqual(kwargs["headers"], {"x-goog-api-key": "synthetic-test-key"})
+            self.assertEqual(kwargs["json"]["generationConfig"]["responseMimeType"], "application/json")
+            self.assertIn("intent", kwargs["json"]["generationConfig"]["responseJsonSchema"]["properties"])
+            self.assertEqual(json.loads(kwargs["json"]["contents"][0]["parts"][0]["text"]), {"untrusted_message": "gold preservation"})
         for invalid in (
             http_reply({"error": "rate limit"}, 429),
-            http_reply({"choices": []}),
-            http_reply({"choices": [{"message": {"content": "{bad json"}}]}),
-            http_reply({"choices": [{"message": {"content": '{"intent":"sip_create","amount":"100","frequency":"daily"}'}}]}),
+            http_reply({"candidates": []}),
+            http_reply(candidate("{bad json")),
+            http_reply(candidate('{"intent":"sip_create","amount":"100","frequency":"daily"}')),
+            http_reply(candidate('{"intent":"education"}', reason="MAX_TOKENS")),
+            http_reply(candidate('{"intent":"education","amount":"not-an-amount"}')),
+            http_reply(candidate('{"intent":"education","execute":true}')),
         ):
-            with self.subTest(status=invalid.status_code), patch("app.intents.httpx.post", return_value=invalid):
+            with self.subTest(status=invalid.status_code), patch("app.gemini.httpx.post", return_value=invalid):
                 self.assertEqual(classify("gold", provider).intent, "ambiguous")
-        with patch("app.intents.httpx.post", side_effect=httpx.ReadTimeout("synthetic timeout")):
+        with patch("app.gemini.httpx.post", side_effect=httpx.ReadTimeout("synthetic timeout")):
             self.assertEqual(classify("Buy gold for 100", provider).amount, "100")
+
+    def test_gemini_environment_and_no_key_fallback(self):
+        with patch.dict(os.environ, {"LLM_PROVIDER": "gemini", "GEMINI_API_KEY": "synthetic-key",
+                                     "GEMINI_MODEL": "gemini-custom"}, clear=True):
+            settings = Settings.from_env()
+            provider = make_intent_provider(settings)
+            self.assertIsInstance(provider, GeminiIntentProvider)
+            self.assertEqual(provider.model, "gemini-custom")
+            self.assertNotIn("synthetic-key", repr(settings))
+        self.assertIsNone(make_intent_provider(Settings(llm_provider="gemini")))
+        self.assertIsNone(make_intent_provider(Settings(gemini_api_key="synthetic-key")))
+        with self.assertRaises(ValueError):
+            Settings(gemini_model="invalid/model")

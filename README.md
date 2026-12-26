@@ -2,7 +2,7 @@
 
 An interview-friendly, simulated digital-gold backend for the Simplify Money Gen AI/Python internship assignment.
 
-**Current status:** the backend conversation, purchase and SIP APIs, database model, separate worker, optional Groq classifier and local tests are implemented. The ten screenshot pages were reviewed from a matching local PDF before the conversational orchestration was written. Docker/PostgreSQL execution and applicant-only submission artifacts remain unverified; see the audit.
+**Current status:** the backend conversation, purchase and SIP APIs, database model, separate worker, optional Gemini classifier and all three bonus features are implemented. The ten screenshot pages were reviewed from a matching local PDF before the conversational orchestration was written. Docker/PostgreSQL execution and applicant-only submission artifacts remain unverified; see the audit.
 
 ## Quick start (target: under five minutes)
 
@@ -31,7 +31,7 @@ HTTP caller
   +-- FastAPI: typed inputs, owner scoping, request logs
        +-- Purchase quote -> explicit confirmation -> ledger
        +-- SIP create/manage -> persisted schedule
-       +-- Conversation flow -> intent classifier (local fallback / optional Groq)
+       +-- Conversation flow -> intent classifier (local fallback / optional Gemini)
        |
        +-- SQLAlchemy sessions -> PostgreSQL
 
@@ -127,7 +127,7 @@ Copy `.env.example` to `.env` if you want different defaults. Do not commit secr
 
 - `GOLD_PRICE_INR=10000.00`: fixed INR/g (2 decimals).
 - `GOLD_PRICE_MODE=fail`: deliberately failing price provider. Recreate services after changing configuration.
-- `LLM_PROVIDER=groq`, `GROQ_API_KEY`, `GROQ_MODEL`: optional classification provider; without a key, use deterministic local classification. No LLM can execute any transaction.
+- `LLM_PROVIDER=gemini`, `GEMINI_API_KEY`, `GEMINI_MODEL`: optional classification provider; without a key, use deterministic local classification. No LLM can execute any transaction.
 - `SIP_POLL_SECONDS=10`: normal worker interval, validated 1-3600 seconds.
 - `DEMO_MODE=true`: enables operator-only one-shot as-of execution, with a required user filter. Disable it in non-demo environments.
 - `AUTH_MODE=demo` (default) or `token`; `USER_TOKENS_JSON` sets local demonstration credentials in token mode. Use demo mode for the bundled verification script; token mode is separately tested.
@@ -136,9 +136,20 @@ Copy `.env.example` to `.env` if you want different defaults. Do not commit secr
 
 ### Bonus: voice commands
 
-Set `GROQ_API_KEY` in your local `.env` and recreate the API. Voice uses the
-multilingual `whisper-large-v3-turbo` speech-to-text endpoint independently of
-`LLM_PROVIDER`; without a key only voice is unavailable (503). Record a short
+For Gemini text and voice, put the following in your local, git-ignored `.env`:
+
+```dotenv
+LLM_PROVIDER=gemini
+GEMINI_API_KEY=your_key_here
+GEMINI_MODEL=gemini-3.5-flash-lite
+```
+
+If upgrading from the former Groq configuration, replace `LLM_PROVIDER=groq`
+and remove `GROQ_API_KEY`/`GROQ_MODEL`. Rebuild with `docker compose up --build -d`.
+The default model supports audio and structured JSON output; select another
+available Gemini model that supports both if necessary. Voice uses Gemini's
+audio understanding independently of `LLM_PROVIDER`; without a key only voice
+is unavailable (503). Existing endpoints still work without a key. Record a short
 command with your device recorder, then run:
 
 ```sh
@@ -151,7 +162,7 @@ The response is `{"transcript":"Buy gold for 500 rupees","requires_review":true}
 Review or correct the transcript and send it to the existing `POST /chat`.
 Transcription never creates a quote, executes a purchase or creates a SIP;
 the original chat and explicit quote-ID confirmation rules remain unchanged.
-Audio is sent to Groq for recognition, not stored by this backend. Only upload
+Audio is sent to Gemini for recognition, not stored by this backend. Only upload
 synthetic demo recordings; raw voice and unreviewed transcripts are not logged.
 Provider contract and failure tests use mocks; live speech accuracy requires a key.
 

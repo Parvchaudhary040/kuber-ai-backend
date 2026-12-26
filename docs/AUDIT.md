@@ -14,7 +14,7 @@ Evidence date: 25 December 2026. This is the original submission audit, preserve
 | Rounding regression | Deliberately replaced ROUND_DOWN with ROUND_HALF_UP; rounding-specific test failed with Decimal('0.0020') != Decimal('0.0019'); restored source and test passed |
 | Compose config | `docker compose config --quiet` exit 0 |
 | Compose runtime | `docker compose up --build --detach` exit 1: Docker Desktop Linux engine pipe not found, even after start attempts |
-| Live Groq | Not tested; no key available; fake provider validated and fallback paths verified |
+| Live LLM (originally Groq, now Gemini) | Not tested; no key configured; fake provider validated and fallback paths verified |
 
 ## Task 0 and Task 1
 
@@ -43,7 +43,7 @@ Evidence date: 25 December 2026. This is the original submission audit, preserve
 | User isolation | PASS (LOCAL, DEMO) | Queries scoped by owner; tests prevent cross-user reads, confirms and SIP manipulation; header is not verified authentication. |
 | A: message -> intent -> response -> appropriate invitation | PASS (LOCAL) | intents.py, chat.py, POST /chat; full journey test and script. |
 | English, Hindi transliteration, Hinglish | PASS (LOCAL) | Classifier and chat supplied examples + unseen paraphrases; finite fallback vocabulary. |
-| Optional LLM provider, typed outputs, fallback | PASS (MOCKED) | Groq provider, Classification Pydantic model; invalid output, timeout and invented transaction test; no real Groq call. |
+| Optional LLM provider, typed outputs, fallback | PASS (MOCKED) | Gemini provider (replacing Groq), Classification Pydantic model; invalid output, timeout and invented transaction test; no live provider call. |
 | No paid API key, never LLM-executed transaction | PASS (LOCAL) | Default none, model-only mutation ignored, controllers authorize actions from deterministic evidence. |
 | Gold education and FD question | PASS (LOCAL) | Balanced original education copy, does not pretend to know market conditions. |
 | Price enquiries and read-only estimates | PASS (LOCAL) | Decimal quantities; no quote/ledger for read-only estimate. |
@@ -122,4 +122,4 @@ All are asserted in `tests/test_intents.py` and `tests/test_chat.py`; no charge 
 | Email subject and recipient | Applicant must send to talent.acquisition@simplifymoney.in with subject “Simplify Money | Software Engg Intern - AI | <Your Name>” within the assignment window. No email sent. |
 | Optional voice / second capability / reconciliation | Originally deferred; now implemented and verified locally. See [bonus audit](BONUS_AUDIT.md) for evidence and live-provider limitations. |
 
-Do not report the runtime PostgreSQL integration, continuous scheduler, live Groq call, recording, actual transaction timestamp, referrals or submission as complete until verified.
+Do not report the runtime PostgreSQL integration, continuous scheduler, live Gemini call, recording, actual transaction timestamp, referrals or submission as complete until verified.

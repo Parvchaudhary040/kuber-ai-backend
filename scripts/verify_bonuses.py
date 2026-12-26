@@ -36,7 +36,7 @@ def verify(client, *, local=False):
         print("Voice review boundary (mock speech provider): PASS")
     else:
         command = "I spent 125.50 on food"
-        print("Live voice not run: use scripts/voice_demo.py with an actual recording and configured Groq key.")
+        print("Live voice not run: use scripts/voice_demo.py with an actual recording and configured Gemini key.")
     expense = call("POST", "/chat", {"message": command})["expense"]
     assert expense["amount"] == "125.50"
     assert call("POST", "/chat", {"message": command})["expense"] == expense

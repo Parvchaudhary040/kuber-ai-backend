@@ -11,8 +11,8 @@ class Settings:
     gold_price_inr: Decimal = Decimal("10000.00")
     gold_price_mode: str = "fixed"
     llm_provider: str = "none"
-    groq_api_key: str = ""
-    groq_model: str = "llama-3.3-70b-versatile"
+    gemini_api_key: str = field(default="", repr=False)
+    gemini_model: str = "gemini-3.5-flash-lite"
     sip_poll_seconds: int = 10
     demo_mode: bool = False
     auth_mode: str = "demo"
@@ -23,8 +23,10 @@ class Settings:
             raise ValueError("SIP_POLL_SECONDS must be between 1 and 3600")
         if self.gold_price_mode not in ("fixed", "fail"):
             raise ValueError("GOLD_PRICE_MODE must be fixed or fail")
-        if self.llm_provider not in ("none", "groq"):
-            raise ValueError("LLM_PROVIDER must be none or groq")
+        if self.llm_provider not in ("none", "gemini"):
+            raise ValueError("LLM_PROVIDER must be none or gemini")
+        if not re.fullmatch(r"[A-Za-z0-9_.-]{1,128}", self.gemini_model):
+            raise ValueError("GEMINI_MODEL must be a model ID without a resource prefix")
         if self.auth_mode not in ("demo", "token"):
             raise ValueError("AUTH_MODE must be demo or token")
         tokens = self.user_tokens
@@ -56,8 +58,8 @@ class Settings:
             gold_price_inr=price,
             gold_price_mode=os.getenv("GOLD_PRICE_MODE") or cls.gold_price_mode,
             llm_provider=os.getenv("LLM_PROVIDER") or cls.llm_provider,
-            groq_api_key=os.getenv("GROQ_API_KEY", ""),
-            groq_model=os.getenv("GROQ_MODEL") or cls.groq_model,
+            gemini_api_key=os.getenv("GEMINI_API_KEY", ""),
+            gemini_model=os.getenv("GEMINI_MODEL") or cls.gemini_model,
             sip_poll_seconds=interval,
             demo_mode=os.getenv("DEMO_MODE", "false").lower() == "true",
             auth_mode=os.getenv("AUTH_MODE") or cls.auth_mode,

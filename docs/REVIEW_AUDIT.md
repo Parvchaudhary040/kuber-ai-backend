@@ -66,12 +66,12 @@ PASS below means tested using the available local simulator, unless explicitly d
 | Test all provided prompts, unseen variants, mutation, concurrency, dependencies | PASS LOCAL | Preserved original tests, added independent regressions; hidden tests themselves unavailable. |
 | Git history, decision log 8–10, truthful AI disclosure | PROVIDED | Original ten genuine commits, independent review commits, journal and specific observed AI errors; applicant personal disclosure must be truthful. |
 | Submission repo ZIP/link, walkthrough video, CV, email | PARTIAL | Local Git repository; reviewed archive delivered separately. No public repository push, applicant video, CV or submission email claimed. |
-| Optional voice / additional domain / reconciliation | IMPLEMENTED IN FOLLOW-UP | [Bonus audit](BONUS_AUDIT.md) documents subsequent code and test runs; live Groq is unverified. |
+| Optional voice / additional domain / reconciliation | IMPLEMENTED IN FOLLOW-UP | [Bonus audit](BONUS_AUDIT.md) documents subsequent code and test runs; live provider calls (now Gemini) are unverified. |
 
 ## Remaining risks / acceptance gates
 
 1. Run `docker compose up --build` on a machine with Docker Engine running; require health and separate scheduler service. Then run `python scripts/verify.py` and the PostgreSQL `TEST_DATABASE_URL` test command in README. Do not reuse a production database for tests.
 2. Test PostgreSQL initialization against both a new database and the earlier schema. Existing bad data would cause the new unique index to reject duplicates rather than silently deleting historical rows. Full schema migration/least-privilege DB roles are outside this simulator.
-3. Exercise real continuous background scheduling, actual DB downtime and restart, and real Groq (if using it). The SQLite failure mocks and one-shot subprocesses are not substitutes for that runtime environment.
+3. Exercise real continuous background scheduling, actual DB downtime and restart, and real Gemini (if using it). The SQLite failure mocks and one-shot subprocesses are not substitutes for that runtime environment.
 4. Default demo identity is intentionally spoofable by callers who know an ID. Use token mode for controlled local access demonstrations; production requires verified identities/TLS. Log privacy and crash-atomic event delivery need a production design. Free-form fallback has finite language coverage; clarification is deliberately safer than guessing payment instructions.
 5. Complete applicant-only Task 0/1 evidence, real transaction timestamp, recording, CV and submission. Do not represent the simulated ledger as real purchase proof.

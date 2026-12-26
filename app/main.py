@@ -24,7 +24,7 @@ from app.reconciliation import ReconciliationReport, ReconciliationRequest, reco
 from app.router import route_chat
 from app.schemas import ChatRequest, ChatResponse, ConfirmRequest, LedgerResponse, PriceResponse, QuoteRequest, QuoteResponse, SipAction, SipRequest, SipResponse
 from app.sips import change_sip, create_sip, list_sips
-from app.voice import AUDIO_EXTENSIONS, MAX_AUDIO_BYTES, GroqSpeechProvider, TranscriptResponse, transcribe_audio
+from app.voice import AUDIO_MIME_TYPES, MAX_AUDIO_BYTES, GeminiSpeechProvider, TranscriptResponse, transcribe_audio
 
 
 def create_app(settings: Settings | None = None, *, engine=None, clock=None, provider=None, classifier=None,
@@ -44,7 +44,7 @@ def create_app(settings: Settings | None = None, *, engine=None, clock=None, pro
     app.state.provider = provider or price_provider(settings)
     app.state.classifier = classifier if classifier is not None else make_intent_provider(settings)
     app.state.speech_provider = speech_provider if speech_provider is not None else (
-        GroqSpeechProvider(settings.groq_api_key) if settings.groq_api_key else None
+        GeminiSpeechProvider(settings.gemini_api_key, settings.gemini_model) if settings.gemini_api_key else None
     )
 
     @app.middleware("http")
@@ -143,12 +143,12 @@ def create_app(settings: Settings | None = None, *, engine=None, clock=None, pro
 
     @app.post("/voice/transcribe", response_model=TranscriptResponse, openapi_extra={
         "requestBody": {"required": True, "content": {
-            mime: {"schema": {"type": "string", "format": "binary"}} for mime in AUDIO_EXTENSIONS
+            mime: {"schema": {"type": "string", "format": "binary"}} for mime in AUDIO_MIME_TYPES
         }}
     })
     async def voice(request: Request, user_id: str = Depends(user)):
         mime = request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
-        if mime not in AUDIO_EXTENSIONS:
+        if mime not in AUDIO_MIME_TYPES:
             raise DomainError("unsupported_audio", "Upload WAV, MP3, M4A, OGG, WebM or FLAC audio.", 415)
         audio = bytearray()
         async for chunk in request.stream():
