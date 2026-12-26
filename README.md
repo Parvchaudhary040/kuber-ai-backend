@@ -134,6 +134,27 @@ Copy `.env.example` to `.env` if you want different defaults. Do not commit secr
 
 ## Tests and verification
 
+### Bonus: voice commands
+
+Set `GROQ_API_KEY` in your local `.env` and recreate the API. Voice uses the
+multilingual `whisper-large-v3-turbo` speech-to-text endpoint independently of
+`LLM_PROVIDER`; without a key only voice is unavailable (503). Record a short
+command with your device recorder, then run:
+
+```sh
+python scripts/voice_demo.py command.wav --user voice-demo
+```
+
+Alternatively, `POST /voice/transcribe` with `X-User-ID` and the raw audio body
+(`Content-Type: audio/wav`, MP3, M4A, OGG, WebM or FLAC; maximum 10 MiB).
+The response is `{"transcript":"Buy gold for 500 rupees","requires_review":true}`.
+Review or correct the transcript and send it to the existing `POST /chat`.
+Transcription never creates a quote, executes a purchase or creates a SIP;
+the original chat and explicit quote-ID confirmation rules remain unchanged.
+Audio is sent to Groq for recognition, not stored by this backend. Only upload
+synthetic demo recordings; raw voice and unreviewed transcripts are not logged.
+Provider contract and failure tests use mocks; live speech accuracy requires a key.
+
 ```sh
 # With Compose running: full-flow verification:
 python scripts/verify.py

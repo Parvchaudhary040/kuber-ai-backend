@@ -4,6 +4,7 @@ from uuid import uuid4
 from fastapi import Depends, FastAPI, Header, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from starlette.concurrency import run_in_threadpool
 from sqlalchemy import literal, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
@@ -21,9 +22,11 @@ from app.price import get_price, price_provider
 from app.purchases import confirm_quote, create_quote, ledger_entries
 from app.schemas import ChatRequest, ChatResponse, ConfirmRequest, LedgerResponse, PriceResponse, QuoteRequest, QuoteResponse, SipAction, SipRequest, SipResponse
 from app.sips import change_sip, create_sip, list_sips
+from app.voice import AUDIO_EXTENSIONS, MAX_AUDIO_BYTES, GroqSpeechProvider, TranscriptResponse, transcribe_audio
 
 
-def create_app(settings: Settings | None = None, *, engine=None, clock=None, provider=None, classifier=None) -> FastAPI:
+def create_app(settings: Settings | None = None, *, engine=None, clock=None, provider=None, classifier=None,
+               speech_provider=None) -> FastAPI:
     settings = settings or Settings.from_env()
     engine = engine or make_engine(settings.database_url)
 
@@ -38,6 +41,9 @@ def create_app(settings: Settings | None = None, *, engine=None, clock=None, pro
     app.state.clock = clock or SystemClock()
     app.state.provider = provider or price_provider(settings)
     app.state.classifier = classifier if classifier is not None else make_intent_provider(settings)
+    app.state.speech_provider = speech_provider if speech_provider is not None else (
+        GroqSpeechProvider(settings.groq_api_key) if settings.groq_api_key else None
+    )
 
     @app.middleware("http")
     async def request_log(request: Request, call_next):
@@ -107,6 +113,26 @@ def create_app(settings: Settings | None = None, *, engine=None, clock=None, pro
              key: str | None = Header(None, alias="Idempotency-Key")):
         return answer_chat(app.state.sessions, user_id, body.message, key, app.state.provider,
                            app.state.classifier, app.state.clock, request.state.request_id)
+
+    @app.post("/voice/transcribe", response_model=TranscriptResponse, openapi_extra={
+        "requestBody": {"required": True, "content": {
+            mime: {"schema": {"type": "string", "format": "binary"}} for mime in AUDIO_EXTENSIONS
+        }}
+    })
+    async def voice(request: Request, user_id: str = Depends(user)):
+        mime = request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+        if mime not in AUDIO_EXTENSIONS:
+            raise DomainError("unsupported_audio", "Upload WAV, MP3, M4A, OGG, WebM or FLAC audio.", 415)
+        audio = bytearray()
+        async for chunk in request.stream():
+            if len(audio) + len(chunk) > MAX_AUDIO_BYTES:
+                raise DomainError("audio_too_large", "Audio must be at most 10 MiB.", 413)
+            audio.extend(chunk)
+        result = await run_in_threadpool(transcribe_audio, app.state.speech_provider, bytes(audio), mime)
+        # Log metadata, not the raw recording or an unreviewed transcript.
+        event("voice_transcribed", user_id=user_id, request_id=request.state.request_id,
+              audio_bytes=len(audio), transcript_length=len(result.transcript))
+        return result
 
     @app.post("/purchases/quote", response_model=QuoteResponse)
     def quote(body: QuoteRequest, request: Request, user_id: str = Depends(user),
