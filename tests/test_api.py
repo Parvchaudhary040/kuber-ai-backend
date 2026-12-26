@@ -35,6 +35,25 @@ class ApiTests(unittest.TestCase):
         self.engine.dispose()
         self.temp.cleanup()
 
+    def test_chat_demo_serves_local_assets_without_changing_api(self):
+        page = self.client.get("/")
+        self.assertEqual(page.status_code, 200)
+        self.assertIn("text/html", page.headers["content-type"])
+        self.assertIn('id="composer"', page.text)
+        for asset in ("style.css", "chat.js", "mark.svg", "sunrise.webp"):
+            self.assertIn("/assets/" + asset, page.text)
+            self.assertEqual(self.client.get("/assets/" + asset).status_code, 200)
+        self.assertEqual(self.client.get("/assets/.env").status_code, 404)
+        self.assertEqual(self.client.get("/assets/%2e%2e/main.py").status_code, 404)
+        paths = self.client.get("/openapi.json").json()["paths"]
+        self.assertIn("/chat", paths)
+        self.assertNotIn("/", paths)
+        self.assertNotIn("/demo/sample-log", paths)
+        sample = self.client.get("/demo/sample-log").json()
+        report = self.post("/reconciliation", sample).json()
+        self.assertIn("double_charge", [item["code"] for item in report["anomalies"]])
+        self.assertEqual(self.entries(), [])
+
     def post(self, endpoint, body, *, key=None, headers=None):
         headers = dict(headers or self.headers)
         if key:

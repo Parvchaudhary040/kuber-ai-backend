@@ -1,9 +1,11 @@
 from contextlib import asynccontextmanager
+from pathlib import Path
 from uuid import uuid4
 
 from fastapi import Depends, FastAPI, Header, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 from sqlalchemy import literal, select
 from sqlalchemy.exc import SQLAlchemyError
@@ -199,6 +201,17 @@ def create_app(settings: Settings | None = None, *, engine=None, clock=None, pro
     def manage_sip(sip_id: str, action: SipAction, request: Request,
                    user_id: str = Depends(user), db: Session = Depends(session)):
         return change_sip(db, user_id, sip_id, action, app.state.clock, request.state.request_id)
+
+    web = Path(__file__).with_name("web")
+    app.mount("/assets", StaticFiles(directory=web), name="assets")
+
+    @app.get("/", include_in_schema=False)
+    def demo():
+        return FileResponse(web / "index.html")
+
+    @app.get("/demo/sample-log", include_in_schema=False)
+    def sample_log():
+        return FileResponse(web.parents[1] / "examples" / "reconciliation.json")
 
     return app
 

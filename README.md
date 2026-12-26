@@ -14,6 +14,7 @@ docker compose up --build
 
 The command starts PostgreSQL 16, initializes its schema and immutable ledger trigger, starts FastAPI on http://localhost:8000 and runs a dedicated APScheduler worker. No LLM API key or paid service is required. Initial image and dependency downloads depend on network speed.
 
+- [Chatbot demo](http://localhost:8000/) served by FastAPI with no frontend build step.
 - OpenAPI interactive docs: http://localhost:8000/docs
 - Health check: http://localhost:8000/health
 - Stop services: `docker compose down` (retains the database volume).
@@ -22,6 +23,16 @@ The command starts PostgreSQL 16, initializes its schema and immutable ledger tr
 **Verification caveat:** Compose configuration was validated locally, but the machine's Docker Linux Engine never became reachable. Its actual container boot, PostgreSQL path, and scheduled polling are not claimed as verified here.
 
 Local evidence: see [the independent review](docs/REVIEW_AUDIT.md) for baseline failures, regression results, severity and remaining blockers. The local runtime used Python 3.14.4/SQLite, not a PostgreSQL container.
+
+## Recording a chatbot demo
+
+Use the default demo authentication mode. The browser remembers a random demo user ID and an editable display name. Change the name from the avatar before recording. Clearing the chat view keeps the account, server context and activity. Refreshing the page clears the visible conversation.
+
+1. Select **Buy digital gold**, edit the amount and send. Review the quote, click **Confirm purchase**, then open **Activity** to show the receipt.
+2. Clear the view with the pencil icon. Select **Start a gold SIP** and send the edited prompt to create a schedule. Use the plan controls to pause, resume or cancel it.
+3. Use **Track expenses** to record a sample expense and then show the total.
+4. Click **Check transactions** to analyse the included sample log or upload your own JSON. This check is separate from your account ledger.
+5. With Gemini configured, use the microphone or upload audio via **+**. Audio goes to the transcription provider. Review the transcript before pressing Send.
 
 ## Architecture
 
@@ -260,7 +271,7 @@ The verify script prints a unique user ID and all corresponding structured API l
 docker compose logs --no-log-prefix api worker
 ```
 
-The application has no frontend and no external payment calls. Do not put real PII or secrets in demo requests.
+The optional chatbot uses the same backend APIs. No external payment calls are made. Do not put real PII or secrets in demo requests.
 
 ## Files for review
 
