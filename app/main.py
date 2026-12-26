@@ -20,6 +20,7 @@ from app.logging import event
 from app.models import Base
 from app.price import get_price, price_provider
 from app.purchases import confirm_quote, create_quote, ledger_entries
+from app.reconciliation import ReconciliationReport, ReconciliationRequest, reconcile
 from app.router import route_chat
 from app.schemas import ChatRequest, ChatResponse, ConfirmRequest, LedgerResponse, PriceResponse, QuoteRequest, QuoteResponse, SipAction, SipRequest, SipResponse
 from app.sips import change_sip, create_sip, list_sips
@@ -131,6 +132,14 @@ def create_app(settings: Settings | None = None, *, engine=None, clock=None, pro
         result = summarize_expenses(db, user_id)
         event("expense_summary_read", user_id=user_id, request_id=request.state.request_id, count=result.count, total=result.total)
         return result
+
+    @app.post("/reconciliation", response_model=ReconciliationReport)
+    def reconciliation(body: ReconciliationRequest, request: Request, user_id: str = Depends(user)):
+        report = reconcile(body)
+        event("reconciliation_completed", user_id=user_id, request_id=request.state.request_id,
+              events=report.events_received, unique_charges=report.unique_charges,
+              anomaly_count=len(report.anomalies))
+        return report
 
     @app.post("/voice/transcribe", response_model=TranscriptResponse, openapi_extra={
         "requestBody": {"required": True, "content": {

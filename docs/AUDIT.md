@@ -120,6 +120,6 @@ All are asserted in `tests/test_intents.py` and `tests/test_chat.py`; no charge 
 | Task 0 one-pager | NOT PROVIDED; requires honest real feedback/referral evidence. |
 | Updated CV | NOT PROVIDED in this task. |
 | Email subject and recipient | Applicant must send to talent.acquisition@simplifymoney.in with subject “Simplify Money | Software Engg Intern - AI | <Your Name>” within the assignment window. No email sent. |
-| Optional voice / second capability / reconciliation | Intentionally not implemented; focus on required core. |
+| Optional voice / second capability / reconciliation | Originally deferred; now implemented and verified locally. See [bonus audit](BONUS_AUDIT.md) for evidence and live-provider limitations. |
 
 Do not report the runtime PostgreSQL integration, continuous scheduler, live Groq call, recording, actual transaction timestamp, referrals or submission as complete until verified.

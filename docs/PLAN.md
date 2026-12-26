@@ -20,7 +20,7 @@ Source: Simplify Money, Software Engineering Intern (Gen AI, Python), 5-page ass
 | Verify script | standalone HTTP client and worker demo | run against clean compose |
 | Walkthrough recording <=5 minutes | applicant records actual demo; script/outline supplied | applicant submits real link |
 | README <5 min, 8–10 judgment entries, AI disclosure (real mistake vs corrected), unfinished | README, journal, disclosure and audit | actual commands/results only |
-| Optional bonus | no frontend, voice, additional financial capability, reconciliation or deployment in scope | documented as intentionally omitted |
+| Optional bonus | initially deferred; later voice, expense specialist and reconciliation added (no frontend or deployment) | [bonus audit](BONUS_AUDIT.md) |
 | Submission | Git repo (or zip), recording, docs, Task 0/1, CV | applicant checks email package; no upload/email assumed |
 
 ## Architecture

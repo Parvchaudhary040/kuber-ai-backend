@@ -177,9 +177,35 @@ Identical amount/category retries are deduplicated for the user; set a unique
 `Idempotency-Key` for a deliberately separate expense with the same values.
 The database init service adds the expense table without deleting old data.
 
+### Bonus: transaction-log reconciliation
+
+`POST /reconciliation` with the existing user authentication and a chronological
+JSON event list. See [sample anomaly log](examples/reconciliation.json).
+Each event has `event_id`, `transaction_id`, and `kind` (`request`,
+`confirmation`, or `charge`). A charge also requires its processor `charge_id`
+and an exact positive INR `amount`. Confirmation/request amounts are optional.
+The processor ID is necessary to distinguish repeated log delivery from two
+distinct debits; log order establishes whether confirmation preceded a charge.
+
+```sh
+curl -H "X-User-ID: audit-demo" -H "Content-Type: application/json" \
+  --data-binary @examples/reconciliation.json http://localhost:8000/reconciliation
+```
+
+The sample returns four anomalies: repeated event ID, duplicate charge record,
+double charge and missing confirmation. The report also detects conflicting
+IDs/confirmation amounts, repeated requests/confirmations and mismatched charge
+amounts. An uncharged pending request is not an anomaly; a late confirmation
+does not erase an earlier missing confirmation. Contradictory charge IDs are
+reported rather than assumed to represent distinct debits. The first observed
+confirmation is used for comparison. This is a read-only analysis of up to
+1,000 submitted events; it never reads or changes another user's account,
+refunds money, executes charges or persists the uploaded log.
+
 ```sh
 # With Compose running: full-flow verification:
 python scripts/verify.py
+python scripts/verify_bonuses.py
 
 # Tests in API container (SQLite defaults, dedicated temporary files):
 docker compose exec api python -m pytest -q
@@ -201,6 +227,7 @@ Local alternative with dependencies installed:
 python -m pip install -r requirements.txt
 python -m pytest -q
 python scripts/verify.py --local
+python scripts/verify_bonuses.py --local
 python scripts/check_rounding_mutation.py
 ```
 
@@ -232,6 +259,7 @@ The application has no frontend and no external payment calls. Do not put real P
 - [AI disclosure](docs/AI_DISCLOSURE.md)
 - [Unfinished work](docs/UNFINISHED.md)
 - [Assignment audit](docs/AUDIT.md)
+- [Bonus assignment audit and test evidence](docs/BONUS_AUDIT.md)
 - [Walkthrough outline](docs/WALKTHROUGH.md)
 
 No recording, app feedback, transaction proof, personal experience or CV is fabricated in this repository. The observational journey review is provided; the applicant should attach their screenshot PDF and actual payment receipt/timestamp and add their personal teardown observations.

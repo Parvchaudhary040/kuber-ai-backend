@@ -66,7 +66,7 @@ PASS below means tested using the available local simulator, unless explicitly d
 | Test all provided prompts, unseen variants, mutation, concurrency, dependencies | PASS LOCAL | Preserved original tests, added independent regressions; hidden tests themselves unavailable. |
 | Git history, decision log 8–10, truthful AI disclosure | PROVIDED | Original ten genuine commits, independent review commits, journal and specific observed AI errors; applicant personal disclosure must be truthful. |
 | Submission repo ZIP/link, walkthrough video, CV, email | PARTIAL | Local Git repository; reviewed archive delivered separately. No public repository push, applicant video, CV or submission email claimed. |
-| Optional voice / additional domain / reconciliation | NOT IMPLEMENTED (OPTIONAL) | Prioritized required backend. |
+| Optional voice / additional domain / reconciliation | IMPLEMENTED IN FOLLOW-UP | [Bonus audit](BONUS_AUDIT.md) documents subsequent code and test runs; live Groq is unverified. |
 
 ## Remaining risks / acceptance gates
 

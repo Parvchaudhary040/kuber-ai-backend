@@ -1,0 +1,12 @@
+{
+  "events": [
+    {"event_id": "r1", "transaction_id": "tx-1", "kind": "request", "amount": "500.00"},
+    {"event_id": "c1", "transaction_id": "tx-1", "kind": "confirmation", "amount": "500.00"},
+    {"event_id": "d1", "transaction_id": "tx-1", "kind": "charge", "charge_id": "debit-1", "amount": "500.00"},
+    {"event_id": "d1", "transaction_id": "tx-1", "kind": "charge", "charge_id": "debit-1", "amount": "500.00"},
+    {"event_id": "d2", "transaction_id": "tx-1", "kind": "charge", "charge_id": "debit-2", "amount": "500.00"},
+    {"event_id": "r2", "transaction_id": "tx-2", "kind": "request", "amount": "250.00"},
+    {"event_id": "d3", "transaction_id": "tx-2", "kind": "charge", "charge_id": "debit-3", "amount": "250.00"},
+    {"event_id": "d4", "transaction_id": "tx-2", "kind": "charge", "charge_id": "debit-3", "amount": "250.00"}
+  ]
+}
