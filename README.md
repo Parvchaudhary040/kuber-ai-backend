@@ -155,6 +155,28 @@ Audio is sent to Groq for recognition, not stored by this backend. Only upload
 synthetic demo recordings; raw voice and unreviewed transcripts are not logged.
 Provider contract and failure tests use mocks; live speech accuracy requires a key.
 
+### Bonus: expense specialist
+
+The chat router selects the expense specialist for explicit expense language
+(English or transliterated Hindi) and preserves the existing gold specialist.
+For example, send `I spent 125.50 on groceries`, `350 rupaye kharch kiye taxi par`,
+or `show my total expenses` to `/chat`. Mixed, hypothetical, negated or unclear
+requests ask for clarification. Expenses record spending; they do not charge,
+change balances or write gold ledger entries. Reports are all-time, not date-filtered.
+
+| API | Body / result |
+|---|---|
+| `POST /expenses` | `{"amount":"125.50","category":"food"}` → expense receipt |
+| `GET /expenses` | Your expense history |
+| `GET /expenses/summary` | Count, exact INR total and totals per category |
+
+All require the existing user header/authentication. Categories: `food`,
+`transport`, `shopping`, `bills`, `health`, `entertainment`, `other`.
+INR amounts must have at most two decimal places and be 0.01–1000000.00.
+Identical amount/category retries are deduplicated for the user; set a unique
+`Idempotency-Key` for a deliberately separate expense with the same values.
+The database init service adds the expense table without deleting old data.
+
 ```sh
 # With Compose running: full-flow verification:
 python scripts/verify.py

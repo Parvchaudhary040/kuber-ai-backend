@@ -10,16 +10,17 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.clock import SystemClock
-from app.chat import answer_chat
 from app.config import Settings
 from app.db import make_engine, make_sessions
 from app.errors import DomainError
+from app.expenses import ExpenseChatResponse, ExpenseRequest, ExpenseResponse, ExpenseSummary, list_expenses, record_expense, summarize_expenses
 from app.identity import authenticate_user
 from app.intents import make_intent_provider
 from app.logging import event
 from app.models import Base
 from app.price import get_price, price_provider
 from app.purchases import confirm_quote, create_quote, ledger_entries
+from app.router import route_chat
 from app.schemas import ChatRequest, ChatResponse, ConfirmRequest, LedgerResponse, PriceResponse, QuoteRequest, QuoteResponse, SipAction, SipRequest, SipResponse
 from app.sips import change_sip, create_sip, list_sips
 from app.voice import AUDIO_EXTENSIONS, MAX_AUDIO_BYTES, GroqSpeechProvider, TranscriptResponse, transcribe_audio
@@ -108,11 +109,28 @@ def create_app(settings: Settings | None = None, *, engine=None, clock=None, pro
               request_id=request.state.request_id, price=price)
         return PriceResponse(price=price)
 
-    @app.post("/chat", response_model=ChatResponse)
+    @app.post("/chat", response_model=ChatResponse | ExpenseChatResponse)
     def chat(body: ChatRequest, request: Request, user_id: str = Depends(user),
              key: str | None = Header(None, alias="Idempotency-Key")):
-        return answer_chat(app.state.sessions, user_id, body.message, key, app.state.provider,
-                           app.state.classifier, app.state.clock, request.state.request_id)
+        return route_chat(app.state.sessions, user_id, body.message, key, app.state.provider,
+                          app.state.classifier, app.state.clock, request.state.request_id)
+
+    @app.post("/expenses", response_model=ExpenseResponse)
+    def expense(body: ExpenseRequest, request: Request, user_id: str = Depends(user),
+                db: Session = Depends(session), key: str | None = Header(None, alias="Idempotency-Key")):
+        return record_expense(db, user_id, body, key, app.state.clock, request.state.request_id)
+
+    @app.get("/expenses", response_model=list[ExpenseResponse])
+    def expenses(request: Request, user_id: str = Depends(user), db: Session = Depends(session)):
+        rows = list_expenses(db, user_id)
+        event("expenses_read", user_id=user_id, request_id=request.state.request_id, count=len(rows))
+        return rows
+
+    @app.get("/expenses/summary", response_model=ExpenseSummary)
+    def expense_summary(request: Request, user_id: str = Depends(user), db: Session = Depends(session)):
+        result = summarize_expenses(db, user_id)
+        event("expense_summary_read", user_id=user_id, request_id=request.state.request_id, count=result.count, total=result.total)
+        return result
 
     @app.post("/voice/transcribe", response_model=TranscriptResponse, openapi_extra={
         "requestBody": {"required": True, "content": {

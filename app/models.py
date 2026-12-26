@@ -76,6 +76,21 @@ class SipRequestAlias(Base):
     sip_id: Mapped[str] = mapped_column(ForeignKey("sips.id"), index=True)
 
 
+class Expense(Base):
+    __tablename__ = "expenses"
+    __table_args__ = (
+        UniqueConstraint("user_id", "request_key"),
+        CheckConstraint("amount >= 0.01 AND amount <= 1000000"),
+        CheckConstraint("category IN ('food', 'transport', 'shopping', 'bills', 'health', 'entertainment', 'other')"),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    request_key: Mapped[str] = mapped_column(String(128))
+    amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    category: Mapped[str] = mapped_column(String(16))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class Ledger(Base):
     __tablename__ = "ledger"
     __table_args__ = (
