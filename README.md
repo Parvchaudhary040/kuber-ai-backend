@@ -2,7 +2,7 @@
 
 An interview-friendly, simulated digital-gold backend for the Simplify Money Gen AI/Python internship assignment.
 
-**Current status:** the backend conversation, purchase and SIP APIs, database model, separate worker, optional Gemini classifier and all three bonus features are implemented. The ten screenshot pages were reviewed from a matching local PDF before the conversational orchestration was written. 95 local tests passed, and live Compose HTTP, PostgreSQL-backed operations, scheduler execution, Gemini language classification and Gemini voice transcription were observed. See the [live verification report](docs/LIVE_VERIFICATION.md) for precise evidence and remaining limitations; applicant-only submission artifacts remain unverified.
+**Current status:** the backend conversation, purchase and SIP APIs, database model, separate worker, optional Gemini classifier and all three bonus features are implemented. The ten screenshot pages were reviewed from a matching local PDF before the conversational orchestration was written. 96 local tests passed, and live Compose HTTP, PostgreSQL-backed operations, scheduler execution, Gemini language classification and Gemini voice transcription were observed. See the [live verification report](docs/LIVE_VERIFICATION.md) for precise evidence and remaining limitations; applicant-only submission artifacts remain unverified.
 
 ## Quick start (target: under five minutes)
 
@@ -20,7 +20,7 @@ The command starts PostgreSQL 16, initializes its schema and immutable ledger tr
 - Stop services: `docker compose down` (retains the database volume).
 - Compose intentionally binds the demonstration API only to localhost.
 
-**Verification caveat:** Compose configuration was validated locally, but the machine's Docker Linux Engine never became reachable. Its actual container boot, PostgreSQL path, and scheduled polling are not claimed as verified here.
+**Verification caveat:** The applicant started the Compose stack, and live HTTP, PostgreSQL-backed operations, Gemini calls and one scheduled instalment were observed. Full PostgreSQL regression, fresh-volume startup, restart behaviour and three accelerated Compose instalments remain independently unverified.
 
 Local evidence: see [the independent review](docs/REVIEW_AUDIT.md) for baseline failures, regression results, severity and remaining blockers. The local runtime used Python 3.14.4/SQLite, not a PostgreSQL container.
 
@@ -278,11 +278,9 @@ The optional chatbot uses the same backend APIs. No external payment calls are m
 - [Requirements and plan](docs/PLAN.md)
 - [Observed journey teardown](docs/JOURNEY_REVIEW.md)
 - [Decision log and actual development journal](docs/DEVELOPMENT_JOURNAL.md)
-- [AI disclosure](docs/AI_DISCLOSURE.md)
 - [Unfinished work](docs/UNFINISHED.md)
-- [Assignment audit](docs/AUDIT.md)
-- [Bonus assignment audit and test evidence](docs/BONUS_AUDIT.md)
 - [Live backend and Gemini verification](docs/LIVE_VERIFICATION.md)
-- [Walkthrough outline](docs/WALKTHROUGH.md)
+
+The AI disclosure, detailed audits and walkthrough outline are retained separately for the applicant's submission.
 
 No recording, app feedback, transaction proof, personal experience or CV is fabricated in this repository. The observational journey review is provided; the applicant should attach their screenshot PDF and actual payment receipt/timestamp and add their personal teardown observations.

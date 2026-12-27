@@ -10,4 +10,4 @@
 
 8. **Independent review.** See REVIEW_AUDIT.md for repros, severity and historical improvements, and LIVE_VERIFICATION.md for subsequent live smoke results. Undisclosed hidden tests remain unverified. SQLite concurrency tests use file-backed databases; the single-connection in-memory adapter is intended only for sequential tests.
 
-9. **Bonus verification.** All three optional tasks are implemented and live smoke-tested; see [BONUS_AUDIT.md](BONUS_AUDIT.md). One synthetic speech sample succeeded; broader speech, expense and reconciliation limits are documented there.
+9. **Bonus verification.** All three optional tasks are implemented and live smoke-tested; see [LIVE_VERIFICATION.md](LIVE_VERIFICATION.md). One synthetic speech sample succeeded; broader speech, expense and reconciliation limits remain. The detailed bonus audit is retained separately with submission documents.

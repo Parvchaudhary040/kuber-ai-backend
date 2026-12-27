@@ -39,7 +39,7 @@ Severity refers to the original implementation's potential behavior in the simul
 
 ## Assignment requirement-by-requirement re-audit
 
-PASS below means tested using the available local simulator, unless explicitly described as document or mock evidence. See the preserved `AUDIT.md` for the exact per-message map, Task 0/1 source evidence, and every submission line.
+PASS below means tested using the available local simulator, unless explicitly described as document or mock evidence. The original detailed audit is retained separately with the submission documents for the exact per-message map, Task 0/1 source evidence, and every submission line.
 
 | Requirement | Result | Evidence / remaining work |
 |---|---|---|
@@ -68,7 +68,7 @@ PASS below means tested using the available local simulator, unless explicitly d
 | Test all provided prompts, unseen variants, mutation, concurrency, dependencies | PASS LOCAL | Preserved original tests, added independent regressions; hidden tests themselves unavailable. |
 | Git history, decision log 8–10, truthful AI disclosure | PROVIDED | Original ten genuine commits, independent review commits, journal and specific observed AI errors; applicant personal disclosure must be truthful. |
 | Submission repo ZIP/link, walkthrough video, CV, email | PARTIAL | Local Git repository; reviewed archive delivered separately. No public repository push, applicant video, CV or submission email claimed. |
-| Optional voice / additional domain / reconciliation | IMPLEMENTED IN FOLLOW-UP | [Bonus audit](BONUS_AUDIT.md) documents subsequent code and test runs; live provider calls (now Gemini) are unverified. |
+| Optional voice / additional domain / reconciliation | IMPLEMENTED IN FOLLOW-UP | See [live verification](LIVE_VERIFICATION.md) for subsequent observed Gemini and bonus smoke tests and remaining limits. |
 
 ## Remaining risks / acceptance gates
 
